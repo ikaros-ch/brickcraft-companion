@@ -1,7 +1,9 @@
 package app.brickcraft.companion.data
 
+import app.brickcraft.companion.export.ModelWithParts
 import app.brickcraft.companion.net.PartLine
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 class CollectionRepository(private val dao: CollectionDao) {
@@ -28,4 +30,8 @@ class CollectionRepository(private val dao: CollectionDao) {
         dao.changeQuantity(modelId, partNum, colorName, delta)
 
     suspend fun deleteModel(id: Long) = dao.deleteModel(id)
+
+    /** The chosen models with their parts, for export. */
+    suspend fun withParts(ids: List<Long>): List<ModelWithParts> =
+        models().first().filter { it.id in ids }.map { ModelWithParts(it.name, it.setNum, parts(it.id).first()) }
 }

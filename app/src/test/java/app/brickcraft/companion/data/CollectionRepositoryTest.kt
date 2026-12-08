@@ -76,4 +76,13 @@ class CollectionRepositoryTest {
         repo.removePart(id, "3001", "Red")
         assertEquals(listOf("Blue"), repo.parts(id).first().map { it.colorName })
     }
+
+    @Test fun withParts_returns_chosen_models_with_their_parts() = runBlocking {
+        val a = repo.createModel("A", "1-1"); val b = repo.createModel("B")
+        repo.addPart(a, line("3001", "Red", 2)); repo.addPart(b, line("3002", "Blue", 1))
+        val out = repo.withParts(listOf(a))
+        assertEquals(listOf("A"), out.map { it.name })
+        assertEquals("1-1", out[0].setNum)
+        assertEquals(listOf(line("3001", "Red", 2)), out[0].parts)
+    }
 }
