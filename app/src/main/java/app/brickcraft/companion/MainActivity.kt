@@ -15,11 +15,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import app.brickcraft.companion.ui.CollectionScreen
 import app.brickcraft.companion.ui.ScanScreen
 import app.brickcraft.companion.ui.ScanViewModel
 import app.brickcraft.companion.ui.SearchScreen
@@ -47,7 +47,7 @@ class MainActivity : ComponentActivity() {
                         when (tab) {
                             0 -> ScanScreen(scan, app.repo, app.rebrickable, onSearchByNumber = { tab = 1 })
                             1 -> SearchScreen(search, app.repo)
-                            else -> Box(Modifier.fillMaxSize(), Alignment.Center) { Text("Collection") }
+                            else -> CollectionScreen(app.repo)
                         }
                     }
                 }
