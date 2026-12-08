@@ -17,15 +17,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import app.brickcraft.companion.ui.ScanScreen
+import app.brickcraft.companion.ui.ScanViewModel
+import app.brickcraft.companion.ui.SearchScreen
+import app.brickcraft.companion.ui.SearchViewModel
 
 private val tabs = listOf("Scan", "Search", "Collection")
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val app = application as App
         setContent {
             MaterialTheme {
                 var tab by remember { mutableIntStateOf(0) }
+                val scan: ScanViewModel = viewModel(factory = viewModelFactory { initializer { ScanViewModel(app.brickognize) } })
+                val search: SearchViewModel = viewModel(factory = viewModelFactory { initializer { SearchViewModel(app.rebrickable) } })
                 Scaffold(bottomBar = {
                     NavigationBar {
                         tabs.forEachIndexed { i, name ->
@@ -33,7 +43,13 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }) { pad ->
-                    Box(Modifier.fillMaxSize().padding(pad), Alignment.Center) { Text(tabs[tab]) }
+                    Box(Modifier.fillMaxSize().padding(pad)) {
+                        when (tab) {
+                            0 -> ScanScreen(scan, app.repo, app.rebrickable, onSearchByNumber = { tab = 1 })
+                            1 -> SearchScreen(search, app.repo)
+                            else -> Box(Modifier.fillMaxSize(), Alignment.Center) { Text("Collection") }
+                        }
+                    }
                 }
             }
         }
