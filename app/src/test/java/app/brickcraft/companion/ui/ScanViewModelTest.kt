@@ -1,0 +1,55 @@
+package app.brickcraft.companion.ui
+
+import app.brickcraft.companion.net.BrickognizeClient
+import app.brickcraft.companion.net.Match
+import app.brickcraft.companion.net.ScanKind
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+
+class ScanViewModelTest {
+    @get:Rule val main = MainDispatcherRule()
+    private lateinit var server: MockWebServer
+
+    @Before fun setUp() { server = MockWebServer().also { it.start() } }
+    @After fun tearDown() = server.shutdown()
+
+    private fun vm() = ScanViewModel(BrickognizeClient(server.url("/").toString().trimEnd('/')))
+    private fun ScanViewModel.result(): ScanState = runBlocking {
+        withTimeout(5000) { state.first { it != ScanState.Loading } }
+    }
+    private val oneItem = """{"items":[{"id":"3001","name":"Brick","img_url":"u","score":0.9}]}"""
+
+    @Test fun photo_gives_results_for_the_chosen_kind() {
+        server.enqueue(MockResponse().setBody(oneItem))
+        val v = vm(); v.setKind(ScanKind.SET); v.onPhoto(byteArrayOf(1, 2))
+        assertEquals(ScanState.Results(listOf(Match("3001", "Brick", "u", 0.9)), ScanKind.SET), v.result())
+        assertEquals("/predict/sets/", server.takeRequest().path)
+    }
+
+    @Test fun no_items_gives_NoMatch() {
+        server.enqueue(MockResponse().setBody("""{"items":[]}"""))
+        val v = vm(); v.onPhoto(byteArrayOf(1))
+        assertEquals(ScanState.NoMatch, v.result())
+    }
+
+    @Test fun offline_keeps_the_photo_and_retry_resends_it() {
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
+        server.enqueue(MockResponse().setBody(oneItem))
+        val v = vm(); v.onPhoto(byteArrayOf(7, 8, 9))
+        assertEquals(ScanState.NoConnection, v.result())
+        v.retry()
+        assertEquals(true, v.result() is ScanState.Results)
+        server.takeRequest()
+        assertEquals(true, server.takeRequest().body.readByteArray().toList().containsAll(listOf<Byte>(7, 8, 9)))
+    }
+}

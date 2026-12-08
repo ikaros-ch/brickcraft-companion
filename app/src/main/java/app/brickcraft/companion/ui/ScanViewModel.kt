@@ -1,0 +1,53 @@
+package app.brickcraft.companion.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.brickcraft.companion.net.BrickognizeClient
+import app.brickcraft.companion.net.Match
+import app.brickcraft.companion.net.NoConnectionException
+import app.brickcraft.companion.net.ScanKind
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+sealed interface ScanState {
+    data object Idle : ScanState
+    data object Loading : ScanState
+    data class Results(val matches: List<Match>, val kind: ScanKind) : ScanState
+    data object NoMatch : ScanState
+    data object NoConnection : ScanState
+}
+
+class ScanViewModel(private val client: BrickognizeClient) : ViewModel() {
+    private val _state = MutableStateFlow<ScanState>(ScanState.Idle)
+    val state: StateFlow<ScanState> = _state.asStateFlow()
+    private val _kind = MutableStateFlow(ScanKind.PART)
+    val kind: StateFlow<ScanKind> = _kind.asStateFlow()
+    private var photo: ByteArray? = null
+    private var job: Job? = null
+
+    fun setKind(kind: ScanKind) { _kind.value = kind }
+
+    fun onPhoto(jpeg: ByteArray) { photo = jpeg; identify() }
+
+    /** After "No connection" the photo is still here, so retrying needs no new picture. */
+    fun retry() = identify()
+
+    fun clear() { job?.cancel(); photo = null; _state.value = ScanState.Idle }
+
+    private fun identify() {
+        val jpeg = photo ?: return
+        val kind = _kind.value
+        job?.cancel()
+        _state.value = ScanState.Loading
+        job = viewModelScope.launch {
+            _state.value = try {
+                client.identify(jpeg, kind).let { if (it.isEmpty()) ScanState.NoMatch else ScanState.Results(it, kind) }
+            } catch (e: NoConnectionException) {
+                ScanState.NoConnection
+            }
+        }
+    }
+}
