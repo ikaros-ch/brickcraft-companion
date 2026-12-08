@@ -1,4 +1,4 @@
-# Brickscan design
+# Brickcraft Companion App design
 
 ## Intent
 Standalone Android app: photograph a LEGO part, set or minifig, identify it online, keep a collection of models, search parts/sets by number. Separate from Brickcraft (which is not modified; another agent owns it). Export to Brickcraft comes last and is low priority.
