@@ -1,4 +1,4 @@
-# Brickcraft Companion App Implementation Plan
+# Brickcraft Companion Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -8,11 +8,11 @@
 
 **Tech Stack:** Kotlin, Jetpack Compose, CameraX, OkHttp + kotlinx.serialization, Room, Coil, JUnit4, MockWebServer. JDK from `C:\Program Files\Android\Android Studio\jbr`; Android SDK at `C:\Users\stemp\AppData\Local\Android\Sdk` (build-tools 34-36 present).
 
-**Spec:** `docs/superpowers/specs/2026-12-08-brickcraft-companion-app-design.md`
+**Spec:** `docs/superpowers/specs/2026-12-08-brickcraft-companion-design.md`
 
 ## Global Constraints
 
-- App name: `Brickcraft Companion App`; package `app.brickcraft.companion`; repo `ikaros-ch/brickcraft-companion-app` (private).
+- App name: `Brickcraft Companion`; package `app.brickcraft.companion`; repo `ikaros-ch/brickcraft-companion` (private).
 - Brickcraft is never modified.
 - Brickognize: `POST https://api.brickognize.com/predict/{parts|sets|figs}/`, multipart field `query_image`; response `items[]` with `id`, `name`, `img_url`, `score`, `type`. No key.
 - Rebrickable: base `https://rebrickable.com/api/v3/lego/`, header `Authorization: key <KEY>`; key read from uncommitted `local.properties` as `REBRICKABLE_KEY`, exposed via `BuildConfig.REBRICKABLE_KEY`.
