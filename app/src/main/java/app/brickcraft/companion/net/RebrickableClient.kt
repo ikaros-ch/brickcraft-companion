@@ -1,0 +1,92 @@
+package app.brickcraft.companion.net
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.IOException
+
+data class PartInfo(val partNum: String, val name: String, val imageUrl: String?)
+data class SetInfo(val setNum: String, val name: String, val year: Int, val imageUrl: String?)
+data class PartLine(val partNum: String, val name: String, val colorName: String, val quantity: Int, val imageUrl: String?)
+
+class MissingKeyException : Exception("Add REBRICKABLE_KEY to local.properties")
+
+/** Rebrickable set numbers carry a version suffix; users type "75192" and mean "75192-1". */
+fun normalizeSetNum(raw: String): String = raw.trim().let { if ('-' in it) it else "$it-1" }
+
+@Serializable private data class PartDto(
+    @SerialName("part_num") val partNum: String,
+    val name: String = "",
+    @SerialName("part_img_url") val imageUrl: String? = null,
+)
+@Serializable private data class SetDto(
+    @SerialName("set_num") val setNum: String,
+    val name: String = "",
+    val year: Int = 0,
+    @SerialName("set_img_url") val imageUrl: String? = null,
+)
+@Serializable private data class ColorDto(val name: String = "")
+@Serializable private data class LineDto(
+    val part: PartDto,
+    val color: ColorDto = ColorDto(),
+    val quantity: Int = 1,
+    @SerialName("is_spare") val isSpare: Boolean = false,
+)
+@Serializable private data class PageDto(val next: String? = null, val results: List<LineDto> = emptyList())
+
+class RebrickableClient(
+    private val key: String,
+    private val baseUrl: String = "https://rebrickable.com/api/v3/lego",
+    private val http: OkHttpClient = OkHttpClient(),
+) {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    private fun url(vararg segments: String): HttpUrl =
+        baseUrl.toHttpUrl().newBuilder().apply { segments.forEach { addPathSegment(it) }; addPathSegment("") }.build()
+
+    /** Body of a successful GET, or null on 404. */
+    private suspend fun get(url: HttpUrl): String? {
+        if (key.isBlank()) throw MissingKeyException()
+        return withContext(Dispatchers.IO) {
+            val request = Request.Builder().url(url).header("Authorization", "key $key").build()
+            try {
+                http.newCall(request).execute().use { r ->
+                    when {
+                        r.code == 404 -> null
+                        !r.isSuccessful -> throw NoConnectionException()
+                        else -> r.body!!.string()
+                    }
+                }
+            } catch (e: IOException) {
+                throw NoConnectionException(e)
+            }
+        }
+    }
+
+    suspend fun part(partNum: String): PartInfo? =
+        get(url("parts", partNum.trim()))?.let { json.decodeFromString<PartDto>(it) }
+            ?.let { PartInfo(it.partNum, it.name, it.imageUrl) }
+
+    suspend fun set(setNum: String): SetInfo? =
+        get(url("sets", normalizeSetNum(setNum)))?.let { json.decodeFromString<SetDto>(it) }
+            ?.let { SetInfo(it.setNum, it.name, it.year, it.imageUrl) }
+
+    suspend fun setParts(setNum: String): List<PartLine> {
+        val lines = mutableListOf<PartLine>()
+        var next: HttpUrl? = url("sets", normalizeSetNum(setNum), "parts").newBuilder().addQueryParameter("page_size", "1000").build()
+        while (next != null) {
+            val page = json.decodeFromString<PageDto>(get(next) ?: break)
+            page.results.filterNot { it.isSpare }.mapTo(lines) {
+                PartLine(it.part.partNum, it.part.name, it.color.name, it.quantity, it.part.imageUrl)
+            }
+            next = page.next?.toHttpUrl()
+        }
+        return lines
+    }
+}
