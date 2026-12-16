@@ -14,6 +14,8 @@ import kotlinx.coroutines.launch
 
 sealed interface ScanState {
     data object Idle : ScanState
+    /** The photo is taken and waits for the user to crop it. */
+    data class Crop(val jpeg: ByteArray) : ScanState
     data object Loading : ScanState
     data class Results(val matches: List<Match>, val kind: ScanKind) : ScanState
     data object NoMatch : ScanState
@@ -30,7 +32,14 @@ class ScanViewModel(private val client: BrickognizeClient) : ViewModel() {
 
     fun setKind(kind: ScanKind) { _kind.value = kind }
 
-    fun onPhoto(jpeg: ByteArray) { photo = jpeg; identify() }
+    /** The colour the cropped photo looks like; pre-fills the colour when adding. */
+    private val _color = MutableStateFlow("")
+    val color: StateFlow<String> = _color.asStateFlow()
+
+    fun onPhoto(jpeg: ByteArray) { _state.value = ScanState.Crop(jpeg) }
+
+    /** The user's crop (or the whole photo) is what gets identified. */
+    fun onCropped(jpeg: ByteArray, colorGuess: String) { photo = jpeg; _color.value = colorGuess; identify() }
 
     /** After "No connection" the photo is still here, so retrying needs no new picture. */
     fun retry() = identify()

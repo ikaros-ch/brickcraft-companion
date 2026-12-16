@@ -31,25 +31,35 @@ class ScanViewModelTest {
 
     @Test fun photo_gives_results_for_the_chosen_kind() {
         server.enqueue(MockResponse().setBody(oneItem))
-        val v = vm(); v.setKind(ScanKind.SET); v.onPhoto(byteArrayOf(1, 2))
+        val v = vm(); v.setKind(ScanKind.SET); v.onCropped(byteArrayOf(1, 2), "Red")
         assertEquals(ScanState.Results(listOf(Match("3001", "Brick", "u", 0.9)), ScanKind.SET), v.result())
         assertEquals("/predict/sets/", server.takeRequest().path)
     }
 
     @Test fun no_items_gives_NoMatch() {
         server.enqueue(MockResponse().setBody("""{"items":[]}"""))
-        val v = vm(); v.onPhoto(byteArrayOf(1))
+        val v = vm(); v.onCropped(byteArrayOf(1), "Red")
         assertEquals(ScanState.NoMatch, v.result())
     }
 
     @Test fun offline_keeps_the_photo_and_retry_resends_it() {
         server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
         server.enqueue(MockResponse().setBody(oneItem))
-        val v = vm(); v.onPhoto(byteArrayOf(7, 8, 9))
+        val v = vm(); v.onCropped(byteArrayOf(7, 8, 9), "Red")
         assertEquals(ScanState.NoConnection, v.result())
         v.retry()
         assertEquals(true, v.result() is ScanState.Results)
         server.takeRequest()
         assertEquals(true, server.takeRequest().body.readByteArray().toList().containsAll(listOf<Byte>(7, 8, 9)))
+    }
+
+    @Test fun photo_waits_for_the_crop_then_identifies_and_keeps_the_colour() {
+        server.enqueue(MockResponse().setBody(oneItem))
+        val v = vm(); v.onPhoto(byteArrayOf(1, 2))
+        assertEquals(true, v.state.value is ScanState.Crop)
+        assertEquals(0, server.requestCount)
+        v.onCropped(byteArrayOf(3), "Blue")
+        assertEquals(true, v.result() is ScanState.Results)
+        assertEquals("Blue", v.color.value)
     }
 }

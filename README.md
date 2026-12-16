@@ -1,6 +1,6 @@
 # Brickcraft Companion
 
-Android app: identify LEGO parts, sets and minifigs from a photo, search by number, keep a collection of models.
+Android app: identify LEGO parts, sets and minifigs from a photo, search by number, keep a collection, build palettes, and swap palettes and custom parts with the PC BrickCraft.
 
 ## Setup
 
@@ -13,18 +13,13 @@ REBRICKABLE_KEY=<free key from rebrickable.com>
 
 Build: `./gradlew assembleDebug` with JDK 17 (`JAVA_HOME`); Android Studio's bundled JBR is Java 25, which Gradle 8.10 cannot run on.
 
-## Export format
+## Using it
 
-Collection screen: **Export all (JSON)**; inside a model: **CSV** and **Wanted list (XML)**. You pick where to save the file.
+- **Scan**: take a photo, drag the box round the piece (better accuracy), tap the right match. The colour is guessed from the crop and pre-filled. Choose where it goes: your collection and/or palettes.
+- **Search**: part or set number. For a set, *Add all to collection* is one click; *Choose parts...* lets you tick parts and pick destinations.
+- **Collection**: grid of pieces (picture, code, count). *Send to PC* saves a file BrickCraft reads as the palette "<your name>'s collection".
+- **Palettes**: named groups of parts, filled from the collection or from photos. *Send to PC* / *Send all*; *Import from PC* brings palettes and custom parts made in BrickCraft.
 
-`brickcraft-companion.json` (version 1):
+## Exchange with the PC
 
-```json
-{ "version": 1,
-  "models": [ { "name": "Falcon", "setNum": "75192-1" /* or null */,
-                "parts": [ { "partNum": "3001", "name": "Brick 2 x 4", "color": "Red", "quantity": 4 } ] } ] }
-```
-
-- Minifigs have `color: "Minifig"` and a `partNum` like `fig-000123`.
-- Colours are names (Rebrickable/Brickognize), not BrickLink colour ids.
-- CSV columns: `Part,Name,Color,Quantity`. Wanted list: BrickLink `<INVENTORY>` XML; the colour name goes in `<REMARKS>`.
+A single `*.bcpack.json` file in both directions; see [docs/exchange-format.md](docs/exchange-format.md). Colours are names (Rebrickable), not BrickLink ids.

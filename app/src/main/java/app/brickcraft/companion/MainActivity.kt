@@ -20,12 +20,13 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.brickcraft.companion.ui.CollectionScreen
+import app.brickcraft.companion.ui.PalettesScreen
 import app.brickcraft.companion.ui.ScanScreen
 import app.brickcraft.companion.ui.ScanViewModel
 import app.brickcraft.companion.ui.SearchScreen
 import app.brickcraft.companion.ui.SearchViewModel
 
-private val tabs = listOf("Scan", "Search", "Collection")
+private val tabs = listOf("Scan", "Search", "Collection", "Palettes")
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -47,7 +48,8 @@ class MainActivity : ComponentActivity() {
                         when (tab) {
                             0 -> ScanScreen(scan, app.repo, app.rebrickable, onSearchByNumber = { tab = 1 })
                             1 -> SearchScreen(search, app.repo)
-                            else -> CollectionScreen(app.repo)
+                            2 -> CollectionScreen(app)
+                            else -> PalettesScreen(app)
                         }
                     }
                 }

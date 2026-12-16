@@ -36,7 +36,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun SearchScreen(vm: SearchViewModel, repo: CollectionRepository) {
     val state by vm.state.collectAsState()
-    val models by repo.models().collectAsState(emptyList())
+    val palettes by repo.palettes().collectAsState(emptyList())
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var query by remember { mutableStateOf("") }
@@ -58,17 +58,11 @@ fun SearchScreen(vm: SearchViewModel, repo: CollectionRepository) {
             SearchState.NoConnection -> Text("No connection.")
             is SearchState.Part -> {
                 ItemRow(s.info.name, s.info.partNum, s.info.imageUrl)
-                Button(onClick = { adding = s.info }) { Text("Add to model") }
+                Button(onClick = { adding = s.info }) { Text("Add...") }
             }
             is SearchState.Set -> {
                 ItemRow("${s.info.name} (${s.info.year})", s.info.setNum, s.info.imageUrl)
-                Button(onClick = {
-                    scope.launch {
-                        val id = repo.createModel(s.info.name, s.info.setNum)
-                        repo.addAll(id, s.parts)
-                        toast(context, "Added ${s.info.name} (${s.parts.sumOf { it.quantity }} pieces)")
-                    }
-                }) { Text("Add set as model") }
+                SetActions(s.info.name, palettes, repo) { s.parts }
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(s.parts) { p -> ItemRow("${p.quantity} x ${p.name}", "${p.partNum} - ${p.colorName}", p.imageUrl) }
                 }
@@ -76,10 +70,10 @@ fun SearchScreen(vm: SearchViewModel, repo: CollectionRepository) {
         }
     }
     adding?.let { part ->
-        AddToModelDialog(models, part.name, onDismiss = { adding = null }) { target, color, qty ->
+        AddDialog(palettes, part.name, onDismiss = { adding = null }) { dests, color, qty ->
             adding = null
             scope.launch {
-                repo.addTo(target, PartLine(part.partNum, part.name, color, qty, part.imageUrl))
+                repo.add(dests, PartLine(part.partNum, part.name, color, qty, part.imageUrl))
                 toast(context, "Added ${part.name}")
             }
         }

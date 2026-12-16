@@ -49,9 +49,10 @@ import java.io.ByteArrayOutputStream
 
 @Composable
 fun ScanScreen(vm: ScanViewModel, repo: CollectionRepository, rebrickable: RebrickableClient, onSearchByNumber: () -> Unit) {
+    val color by vm.color.collectAsState()
     val state by vm.state.collectAsState()
     val kind by vm.kind.collectAsState()
-    val models by repo.models().collectAsState(emptyList())
+    val palettes by repo.palettes().collectAsState(emptyList())
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var picked by remember { mutableStateOf<Match?>(null) }
@@ -64,6 +65,13 @@ fun ScanScreen(vm: ScanViewModel, repo: CollectionRepository, rebrickable: Rebri
         }
         when (val s = state) {
             ScanState.Idle -> CameraCapture(onJpeg = vm::onPhoto, modifier = Modifier.weight(1f).fillMaxWidth())
+            is ScanState.Crop -> {
+                val bmp = remember(s.jpeg) { BitmapFactory.decodeByteArray(s.jpeg, 0, s.jpeg.size) }
+                CropView(bmp, onCancel = vm::clear, modifier = Modifier.weight(1f).fillMaxWidth(), onDone = { cropped ->
+                    val out = ByteArrayOutputStream().also { cropped.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+                    vm.onCropped(out, guessColor(cropped))
+                })
+            }
             ScanState.Loading -> Text("Identifying...")
             ScanState.NoMatch -> {
                 Text("No match. Try a clearer photo, or search by number.")
@@ -100,20 +108,15 @@ fun ScanScreen(vm: ScanViewModel, repo: CollectionRepository, rebrickable: Rebri
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = { picked = null },
                 title = { Text("Add ${m.name}?") },
-                text = { Text("Creates a model with all parts of set ${m.id}.") },
-                confirmButton = {
-                    androidx.compose.material3.TextButton(onClick = {
-                        picked = null
-                        scope.launch { toast(context, addSetAsModel(repo, rebrickable, m.id, m.name)) }
-                    }) { Text("Add set as model") }
-                },
-                dismissButton = { androidx.compose.material3.TextButton(onClick = { picked = null }) { Text("Cancel") } },
+                text = { SetActions(m.name, palettes, repo) { rebrickable.setParts(m.id) } },
+                confirmButton = {},
+                dismissButton = { androidx.compose.material3.TextButton(onClick = { picked = null }) { Text("Close") } },
             )
         } else {
-            AddToModelDialog(models, m.name, fixedColor = if (k == ScanKind.FIG) "Minifig" else null, onDismiss = { picked = null }) { target, color, qty ->
+            AddDialog(palettes, m.name, initialColor = color, fixedColor = if (k == ScanKind.FIG) "Minifig" else null, onDismiss = { picked = null }) { dests, c, qty ->
                 picked = null
                 scope.launch {
-                    repo.addTo(target, PartLine(m.id, m.name, color, qty, m.imageUrl))
+                    repo.add(dests, PartLine(m.id, m.name, c, qty, m.imageUrl))
                     toast(context, "Added ${m.name}")
                 }
             }

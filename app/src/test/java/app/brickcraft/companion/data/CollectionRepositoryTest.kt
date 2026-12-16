@@ -1,5 +1,6 @@
 package app.brickcraft.companion.data
 
+import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.brickcraft.companion.net.PartLine
@@ -29,60 +30,68 @@ class CollectionRepositoryTest {
 
     private fun line(part: String, color: String, qty: Int) = PartLine(part, "Part $part", color, qty, null)
 
-    @Test fun addPart_twice_merges_quantity() = runBlocking {
-        val id = repo.createModel("Truck")
-        repo.addPart(id, line("3001", "Red", 2))
-        repo.addPart(id, line("3001", "Red", 3))
-        assertEquals(listOf(line("3001", "Red", 5)), repo.parts(id).first())
-    }
-
-    @Test fun different_color_is_separate_row() = runBlocking {
-        val id = repo.createModel("Truck")
-        repo.addPart(id, line("3001", "Red", 1))
-        repo.addPart(id, line("3001", "Blue", 1))
-        assertEquals(2, repo.parts(id).first().size)
-    }
-
-    @Test fun deleteModel_removes_its_parts() = runBlocking {
-        val id = repo.createModel("Truck")
-        repo.addAll(id, listOf(line("3001", "Red", 1), line("3002", "Red", 1)))
-        repo.deleteModel(id)
-        assertEquals(emptyList<ModelSummary>(), repo.models().first())
-        assertEquals(emptyList<PartLine>(), repo.parts(id).first())
-    }
-
-    @Test fun models_flow_reports_part_count() = runBlocking {
-        val id = repo.createModel("Falcon", setNum = "75192-1")
-        repo.addAll(id, listOf(line("3001", "Red", 3), line("3002", "Blue", 2)))
-        repo.createModel("Empty")
-        val models = repo.models().first().associateBy { it.name }
-        assertEquals(5, models.getValue("Falcon").partCount)
-        assertEquals("75192-1", models.getValue("Falcon").setNum)
-        assertEquals(0, models.getValue("Empty").partCount)
+    @Test fun same_part_and_colour_adds_up_other_colour_is_a_new_row() = runBlocking {
+        repo.addToCollection(line("3001", "Red", 2)); repo.addToCollection(line("3001", "Red", 3)); repo.addToCollection(line("3001", "Blue", 1))
+        assertEquals(listOf(line("3001", "Blue", 1), line("3001", "Red", 5)), repo.collection().first())
     }
 
     @Test fun changeQuantity_adjusts_and_removes_row_at_zero() = runBlocking {
-        val id = repo.createModel("Truck")
-        repo.addPart(id, line("3001", "Red", 2))
-        repo.changeQuantity(id, "3001", "Red", -1)
-        assertEquals(1, repo.parts(id).first().single().quantity)
-        repo.changeQuantity(id, "3001", "Red", -1)
-        assertEquals(emptyList<PartLine>(), repo.parts(id).first())
+        repo.addToCollection(line("3001", "Red", 2))
+        repo.changeQuantity("3001", "Red", -1)
+        assertEquals(1, repo.collection().first().single().quantity)
+        repo.changeQuantity("3001", "Red", -1)
+        assertEquals(emptyList<PartLine>(), repo.collection().first())
     }
 
-    @Test fun removePart_deletes_only_that_row() = runBlocking {
-        val id = repo.createModel("Truck")
-        repo.addAll(id, listOf(line("3001", "Red", 1), line("3001", "Blue", 1)))
-        repo.removePart(id, "3001", "Red")
-        assertEquals(listOf("Blue"), repo.parts(id).first().map { it.colorName })
+    @Test fun add_goes_to_every_destination_and_a_new_palette_is_made_once() = runBlocking {
+        val pal = repo.createPalette("Wheels")
+        repo.addAll(listOf(Dest.Collection, Dest.Palette(pal), Dest.NewPalette("Fresh")), listOf(line("3001", "Red", 2), line("3002", "Red", 1)))
+        assertEquals(2, repo.collection().first().size)
+        assertEquals(listOf("3001", "3002"), repo.paletteParts(pal).first().map { it.partNum })
+        val summaries = repo.palettes().first().associate { it.name to it.partCount }
+        assertEquals(mapOf("Fresh" to 2, "Wheels" to 2), summaries)
     }
 
-    @Test fun withParts_returns_chosen_models_with_their_parts() = runBlocking {
-        val a = repo.createModel("A", "1-1"); val b = repo.createModel("B")
-        repo.addPart(a, line("3001", "Red", 2)); repo.addPart(b, line("3002", "Blue", 1))
-        val out = repo.withParts(listOf(a))
-        assertEquals(listOf("A"), out.map { it.name })
-        assertEquals("1-1", out[0].setNum)
-        assertEquals(listOf(line("3001", "Red", 2)), out[0].parts)
+    @Test fun palette_only_add_leaves_the_collection_alone() = runBlocking {
+        repo.add(listOf(Dest.NewPalette("P")), line("3001", "Red", 1))
+        assertEquals(emptyList<PartLine>(), repo.collection().first())
+    }
+
+    @Test fun replacePalette_swaps_contents_and_matches_name_ignoring_case() = runBlocking {
+        repo.replacePalette("Mine", listOf(line("1", "", 1), line("2", "", 1)))
+        repo.replacePalette("mine", listOf(line("3", "", 1)))
+        assertEquals(1, repo.palettes().first().size)
+        assertEquals(listOf("3"), repo.paletteParts(repo.palettes().first().single().id).first().map { it.partNum })
+    }
+
+    @Test fun deleting_a_palette_removes_its_parts_but_not_the_collection() = runBlocking {
+        val id = repo.createPalette("P")
+        repo.addAll(listOf(Dest.Collection, Dest.Palette(id)), listOf(line("3001", "Red", 1)))
+        repo.deletePalette(id)
+        assertEquals(emptyList<PaletteSummary>(), repo.palettes().first())
+        assertEquals(1, repo.collection().first().size)
+    }
+
+    @Test fun fillImage_sets_picture_only_where_missing() = runBlocking {
+        repo.addToCollection(PartLine("3001", "3001", "Red", 1, null))
+        repo.fillImage("3001", "http://x/p.png", "Brick 2x4")
+        assertEquals(PartLine("3001", "Brick 2x4", "Red", 1, "http://x/p.png"), repo.collection().first().single())
+    }
+
+    @Test fun migration_from_v1_merges_models_into_one_collection() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val file = ctx.getDatabasePath("old.db").also { it.parentFile!!.mkdirs(); it.delete() }
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { old ->
+            old.execSQL("CREATE TABLE model (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, setNum TEXT, createdAt INTEGER NOT NULL)")
+            old.execSQL("CREATE TABLE model_part (modelId INTEGER NOT NULL, partNum TEXT NOT NULL, colorName TEXT NOT NULL, name TEXT NOT NULL, quantity INTEGER NOT NULL, imageUrl TEXT, PRIMARY KEY(modelId, partNum, colorName))")
+            old.execSQL("INSERT INTO model VALUES (1,'A',NULL,0),(2,'B',NULL,0)")
+            old.execSQL("INSERT INTO model_part VALUES (1,'3001','Red','Brick',2,'u'),(2,'3001','Red','Brick',3,NULL),(2,'3002','Blue','Plate',1,NULL)")
+            old.version = 1
+        }
+        val migrated = Room.databaseBuilder(ctx, AppDatabase::class.java, "old.db").addMigrations(MIGRATION_1_2).allowMainThreadQueries().build()
+        try {
+            val rows = runBlocking { CollectionRepository(migrated.dao()).collection().first() }
+            assertEquals(listOf(PartLine("3001", "Brick", "Red", 5, "u"), PartLine("3002", "Plate", "Blue", 1, null)), rows)
+        } finally { migrated.close() }
     }
 }
