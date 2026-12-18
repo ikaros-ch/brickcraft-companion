@@ -26,10 +26,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import app.brickcraft.companion.ui.Bc
 import app.brickcraft.companion.ui.BrickcraftTheme
+import app.brickcraft.companion.ui.SettingsDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -53,6 +55,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             BrickcraftTheme {
                 var tab by remember { mutableIntStateOf(0) }
+                var settings by remember { mutableStateOf(false) }
+                if (settings) SettingsDialog(app) { settings = false }
                 val scan: ScanViewModel = viewModel(factory = viewModelFactory { initializer { ScanViewModel(app.brickognize) } })
                 val search: SearchViewModel = viewModel(factory = viewModelFactory { initializer { SearchViewModel(app.rebrickable) } })
                 Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding()) {
@@ -62,7 +66,9 @@ class MainActivity : ComponentActivity() {
                     ) {
                         Image(painterResource(R.mipmap.ic_launcher), null, Modifier.size(32.dp))
                         Image(painterResource(R.drawable.wordmark), "BrickCraft", Modifier.height(22.dp))
-                        Text("Companion", color = Bc.Dim, style = MaterialTheme.typography.labelMedium)
+                        Text("Companion", color = Bc.Dim, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+                        Text("Settings", color = Bc.Text, style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable { settings = true }.padding(horizontal = 10.dp, vertical = 6.dp))
                     }
                     Row(Modifier.fillMaxWidth().background(Bc.Panel).padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         tabs.forEachIndexed { i, name ->

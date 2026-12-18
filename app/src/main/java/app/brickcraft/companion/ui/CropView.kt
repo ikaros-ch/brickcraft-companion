@@ -85,7 +85,7 @@ fun CropView(bitmap: Bitmap, onDone: (Bitmap) -> Unit, onCancel: () -> Unit, mod
                 listOf(crop.topLeft, crop.topRight, crop.bottomLeft, crop.bottomRight).forEach { drawCircle(Color.White, 10.dp.toPx(), it) }
             }
         }
-        Text("Drag the corners so only the piece is inside the box.")
+        Text("Drag a corner to resize the box, drag inside it to move. Keep only the piece inside.")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { onDone(cropBitmap(bitmap, crop, origin, scale)) }) { Text("Identify") }
             OutlinedButton(onClick = { onDone(bitmap) }) { Text("Use whole photo") }

@@ -20,7 +20,7 @@ sealed interface SearchState {
     data class Part(val info: PartInfo) : SearchState
     data class Set(val info: SetInfo, val parts: List<PartLine>) : SearchState
     data object NotFound : SearchState
-    data object NoKey : SearchState
+    data class NoKey(val message: String) : SearchState
     data object NoConnection : SearchState
 }
 
@@ -45,7 +45,7 @@ class SearchViewModel(private val client: RebrickableClient) : ViewModel() {
                     else -> SearchState.NotFound
                 }
             } catch (e: MissingKeyException) {
-                SearchState.NoKey
+                SearchState.NoKey(e.message.orEmpty())
             } catch (e: NoConnectionException) {
                 SearchState.NoConnection
             }

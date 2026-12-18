@@ -19,11 +19,16 @@ class App : Application() {
         CollectionRepository(Room.databaseBuilder(this, AppDatabase::class.java, "collection.db").addMigrations(MIGRATION_1_2).build().dao())
     }
     val brickognize by lazy { BrickognizeClient() }
-    val rebrickable by lazy { RebrickableClient(BuildConfig.REBRICKABLE_KEY) }
+    val rebrickable by lazy { RebrickableClient({ rebrickableKey.ifBlank { BuildConfig.REBRICKABLE_KEY } }) }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val resolver by lazy { ImageResolver(rebrickable, repo) }
     fun requestImage(partNum: String) { scope.launch { resolver.resolve(partNum) } }
+
+    /** The user's own Rebrickable key (Settings); the key built in at compile time is only a fallback. */
+    var rebrickableKey: String
+        get() = getSharedPreferences("app", MODE_PRIVATE).getString("rebrickable", "").orEmpty()
+        set(v) = getSharedPreferences("app", MODE_PRIVATE).edit().putString("rebrickable", v.trim()).apply()
 
     /** The user's name; BrickCraft shows the collection as "<name>'s collection". */
     var userName: String

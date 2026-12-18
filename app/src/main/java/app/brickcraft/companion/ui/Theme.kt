@@ -62,5 +62,5 @@ fun BrickcraftTheme(content: @Composable () -> Unit) = MaterialTheme(
     colorScheme = colors,
     typography = type,
     shapes = Shapes(RoundedCornerShape(3.dp), RoundedCornerShape(3.dp), RoundedCornerShape(4.dp), RoundedCornerShape(4.dp), RoundedCornerShape(4.dp)),
-    content = content,
+    content = { androidx.compose.material3.Surface(color = Bc.Bg, contentColor = Bc.Text, content = content) },
 )

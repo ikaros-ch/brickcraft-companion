@@ -54,7 +54,7 @@ fun SearchScreen(vm: SearchViewModel, repo: CollectionRepository) {
             SearchState.Idle -> {}
             SearchState.Loading -> Text("Searching...")
             SearchState.NotFound -> Text("Nothing found for \"${query.trim()}\".")
-            SearchState.NoKey -> Text("Add REBRICKABLE_KEY to local.properties and rebuild.")
+            is SearchState.NoKey -> Text(s.message)
             SearchState.NoConnection -> Text("No connection.")
             is SearchState.Part -> {
                 ItemRow(s.info.name, s.info.partNum, s.info.imageUrl)

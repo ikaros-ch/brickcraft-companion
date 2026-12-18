@@ -15,7 +15,7 @@ data class PartInfo(val partNum: String, val name: String, val imageUrl: String?
 data class SetInfo(val setNum: String, val name: String, val year: Int, val imageUrl: String?)
 data class PartLine(val partNum: String, val name: String, val colorName: String, val quantity: Int, val imageUrl: String?)
 
-class MissingKeyException : Exception("Add REBRICKABLE_KEY to local.properties")
+class MissingKeyException(message: String = "Search needs a free Rebrickable key. Open Settings (top right) and paste it.") : Exception(message)
 
 /** Rebrickable set numbers carry a version suffix; users type "75192" and mean "75192-1". */
 fun normalizeSetNum(raw: String): String = raw.trim().let { if ('-' in it) it else "$it-1" }
@@ -41,10 +41,12 @@ fun normalizeSetNum(raw: String): String = raw.trim().let { if ('-' in it) it el
 @Serializable private data class PageDto(val next: String? = null, val results: List<LineDto> = emptyList())
 
 class RebrickableClient(
-    private val key: String,
+    private val keyProvider: () -> String,
     private val baseUrl: String = "https://rebrickable.com/api/v3/lego",
     private val http: OkHttpClient = OkHttpClient(),
 ) {
+    constructor(key: String, baseUrl: String = "https://rebrickable.com/api/v3/lego", http: OkHttpClient = OkHttpClient()) : this({ key }, baseUrl, http)
+
     private val json = Json { ignoreUnknownKeys = true }
 
     private fun url(vararg segments: String): HttpUrl =
@@ -52,6 +54,7 @@ class RebrickableClient(
 
     /** Body of a successful GET, or null on 404. */
     private suspend fun get(url: HttpUrl): String? {
+        val key = keyProvider().trim()
         if (key.isBlank()) throw MissingKeyException()
         return withContext(Dispatchers.IO) {
             val request = Request.Builder().url(url).header("Authorization", "key $key").build()
@@ -59,6 +62,7 @@ class RebrickableClient(
                 http.newCall(request).execute().use { r ->
                     when {
                         r.code == 404 -> null
+                        r.code == 401 || r.code == 403 -> throw MissingKeyException("Rebrickable rejected your key. Check it in Settings (top right).")
                         !r.isSuccessful -> throw NoConnectionException()
                         else -> r.body!!.string()
                     }

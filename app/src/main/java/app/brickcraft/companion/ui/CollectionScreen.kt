@@ -57,7 +57,7 @@ fun CollectionScreen(app: App) {
         AlertDialog(
             onDismissRequest = { editing = false },
             title = { Text("Your name") },
-            text = { OutlinedTextField(text, { text = it }, singleLine = true, label = { Text("Shown in BrickCraft as \"<name>'s collection\"") }) },
+            text = { OutlinedTextField(text, { text = it }, singleLine = true, label = { Text("Your name") }, supportingText = { Text("BrickCraft shows your pieces as \"Name's collection\"") }) },
             confirmButton = { TextButton(enabled = text.isNotBlank(), onClick = { app.userName = text.trim(); user = text.trim(); editing = false }) { Text("Save") } },
             dismissButton = { TextButton(onClick = { editing = false }) { Text("Cancel") } },
         )
@@ -94,7 +94,7 @@ fun rememberSaver(): (name: String, text: String) -> Unit {
         val text = pending
         if (uri != null && text != null) {
             context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
-            toast(context, "Saved - copy it to the PC and open it in BrickCraft")
+            toast(context, "Saved. Copy the file to your PC, then in BrickCraft: File > Import > Palettes and custom parts.")
         }
         pending = null
     }

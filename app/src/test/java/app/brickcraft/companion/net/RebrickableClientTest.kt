@@ -67,6 +67,16 @@ class RebrickableClientTest {
         }
     }
 
+    @Test fun rejected_key_says_so_instead_of_no_connection() = runTest {
+        server.enqueue(okhttp3.mockwebserver.MockResponse().setResponseCode(401))
+        try {
+            client("BAD").part("3001")
+            fail("expected MissingKeyException")
+        } catch (e: MissingKeyException) {
+            assertEquals(true, e.message!!.contains("rejected"))
+        }
+    }
+
     @Test fun network_failure_throws_NoConnection() = runTest {
         val c = client()
         server.shutdown()

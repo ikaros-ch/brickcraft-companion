@@ -124,7 +124,7 @@ private fun PaletteDetail(app: App, palette: PaletteSummary, onBack: () -> Unit,
     Column(Modifier.fillMaxSize()) {
         Header("${palette.name} - ${parts.size} parts", onBack) {
             OutlinedButton(onClick = { picking = true }) { Text("Add from collection") }
-            OutlinedButton(onClick = { send("${palette.name}.bcpack.json", Exchange.encode(listOf(palette.name to parts))) }) { Text("Send to PC") }
+            OutlinedButton(enabled = parts.isNotEmpty(), onClick = { send("${palette.name}.bcpack.json", Exchange.encode(listOf(palette.name to parts))) }) { Text("Send to PC") }
         }
         Row(Modifier.padding(horizontal = 16.dp)) { OutlinedButton(onClick = { scope.launch { repo.deletePalette(palette.id); onBack() } }) { Text("Delete palette") } }
         Text("Add parts from photos on the Scan tab (choose this palette when adding).", Modifier.padding(16.dp))

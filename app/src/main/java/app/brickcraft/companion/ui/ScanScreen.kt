@@ -74,7 +74,7 @@ fun ScanScreen(vm: ScanViewModel, repo: CollectionRepository, rebrickable: Rebri
             }
             ScanState.Loading -> Text("Identifying...")
             ScanState.NoMatch -> {
-                Text("No match. Try a clearer photo, or search by number.")
+                Text("No piece recognised. Try a closer photo on a plain background, crop tighter, or search by number.")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = vm::clear) { Text("Retake") }
                     Button(onClick = onSearchByNumber) { Text("Search by number") }

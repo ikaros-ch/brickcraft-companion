@@ -87,7 +87,7 @@ class SearchViewModelTest {
 
     @Test fun blank_key_gives_NoKey() {
         val v = vm(key = ""); v.search("3001")
-        assertEquals(SearchState.NoKey, v.result())
+        assertEquals(true, v.result() is SearchState.NoKey)
     }
 
     @Test fun server_down_gives_NoConnection() {
