@@ -3,7 +3,7 @@
 Android app that identifies LEGO parts/sets/minifigs from a photo, keeps a collection, builds palettes,
 and swaps palettes and custom parts with the PC BrickCraft (Rust CAD) through a file.
 
-- Repo: `ikaros-ch/brickcraft-companion` (private). Active branch: `features-v0-2`. `main` is still the scaffold; nothing has been merged to it.
+- Repo: `ikaros-ch/brickcraft-companion` (private). Active branch: `main` (v0.2.2 is merged; `features-v0-2` is the same up to v0.2.2). v0.3.0 (offline database, Settings tab) is on `main`.
 - Latest release: see GitHub Releases (debug-signed APK).
 - Package `app.brickcraft.companion`, minSdk 26, Kotlin + Jetpack Compose + Room, JDK 17.
 
@@ -14,12 +14,12 @@ and swaps palettes and custom parts with the PC BrickCraft (Rust CAD) through a 
 | Search | Rebrickable lookup by part or set number. Set: **Add all to collection** (one click) or **Choose parts...** (tick parts, pick destinations) |
 | Collection | Grid of tiles: picture, code, `Nx` count. Tap a tile to change quantity or remove. **Send to PC** exports the palette `"<name>'s collection"` |
 | Palettes | Named groups of parts (no quantities). Fill from collection, photos or search. Send one / all to PC. **Import from PC** brings palettes and custom parts. "Custom parts from the PC" list lets you add them to collection/palettes |
-| Settings (header) | Rebrickable API key (free; needed for Search and for pictures of imported parts) |
+| Settings | **Parts database**: download Rebrickable's CSVs, build a local SQLite file, update, delete, choose/move its folder (private storage, shared storage, SD card). **Rebrickable API key** (optional with the database). First launch shows a setup screen asking for one of the two (or skip). |
 
 Look: dark, IBM Plex Sans, BrickCraft blue accent (`Bc` object in `ui/Theme.kt`), wordmark header, pill tabs.
 
 ## Needs setup
-- **Rebrickable key**: paste in Settings (or `REBRICKABLE_KEY=` in `local.properties` as a build-time fallback). Without it Search and imported-part pictures do not work; Scan does.
+- **Parts lookup**: first launch asks: download the database (Settings tab, ~16 MB download, ~64 MB database) or paste a Rebrickable key (or `REBRICKABLE_KEY=` in `local.properties` as a build-time fallback). Lookups use the database first and fall back to the API (if a key is set) for numbers the database lacks. Without either, Search and imported-part pictures do not work; Scan does.
 - Internet for Brickognize and Rebrickable.
 
 ## PC <-> phone exchange
@@ -31,9 +31,10 @@ One file, `*.bcpack.json`, both ways. Spec: [docs/exchange-format.md](docs/excha
 
 ## Code map (`app/src/main/java/app/brickcraft/companion`)
 - `data/` Room: `collection_part`, `palette`, `palette_part`, `custom_part`; `MIGRATION_1_2` merges v0.1 "models" into one collection. `CollectionRepository` + `Dest` (where an added part goes).
-- `net/` `BrickognizeClient` (photo -> matches), `RebrickableClient` (key via `keyProvider`; 401/403 -> "key rejected"), `ImageResolver` (looks up pictures for imported parts, 1 request/s).
+- `net/` `BrickognizeClient` (photo -> matches), `RebrickableClient` (key via `keyProvider`; 401/403 -> "key rejected"), `LegoSource` + `LookupChain` (database first, API fallback), `ImageResolver` (looks up pictures for imported parts; 1 request/s only when going to the API).
+- `catalog/` offline database: `Csv` (streaming RFC 4180 reader), `CatalogBuilder` (CSV.gz -> SQLite; SQL kept to Android 8's SQLite 3.18; spares dropped; one picture per part+colour; link prefix stripped), `OfflineCatalog` (queries; set parts = lowest inventory version, summed per part+colour), `CatalogManager` (download to `<dir>/downloads`, build into `catalog.db.tmp` then rename, move, delete, `StateFlow<CatalogState>`; runs on its own scope with a mutex around the open DB). Folder choices are the app's own dirs (`filesDir`, `getExternalFilesDirs`) because SQLite needs a real path, not a SAF folder.
 - `export/Exchange.kt` file format encode/decode.
-- `ui/` screens: `ScanScreen`/`ScanViewModel` (state Idle -> Crop -> Loading -> Results), `CropView`, `ColorGuess` (nearest of ~25 LEGO colours), `SearchScreen`, `CollectionScreen`, `PalettesScreen`, `PartGrid`, `ResultActions` (AddDialog, SetPicker, SetActions), `SettingsDialog`, `Theme`, `ImportPack`.
+- `ui/` screens: `ScanScreen`/`ScanViewModel` (state Idle -> Crop -> Loading -> Results), `CropView`, `ColorGuess` (nearest of ~25 LEGO colours), `SearchScreen`, `CollectionScreen`, `PalettesScreen`, `PartGrid`, `ResultActions` (AddDialog, SetPicker, SetActions), `SettingsScreen` (tab), `SetupScreen` (first launch), `Theme`, `ImportPack`.
 
 ## Build, test, release
 ```
@@ -50,6 +51,11 @@ Emulator note: `adb push` from Git Bash needs `MSYS_NO_PATHCONV=1` for `/sdcard`
   - Round 2 (with an imported sample `.bcpack.json`) confirmed import, custom parts, collection quantities, palette add/remove, relaunch persistence, rotation. Found and fixed in v0.2.2: no confirm on Delete palette, truncated save toast, "1 kinds/1 parts" plurals, white first frame at launch.
   - Reported but not reproduced or not fixable here: Settings key lost when tapping Save with the keyboard open (probably an `adb input text` artefact; Done key and Save both save and show "Key saved"; check on a real phone); the system file picker opened filtered to "Audio" (Android's own remembered filter, the app asks for all files).
 - **Never verified**: scanning a real LEGO piece (emulator camera is a fake room), colour guess on real photos, a real Rebrickable search with a valid key, set add-all against the real API, the phone <-> PC round trip against the PC app, behaviour on a physical phone.
+
+## Offline database notes (v0.3.0)
+- Measured with the Dec 2026 data: 65k parts, 46k sets+minifigs; build took ~2 min under Robolectric on the PC; on a phone it is untested.
+- Download/build runs in the app process (no WorkManager): if Android kills the app mid-way the user taps Download again (partial files are cleaned up).
+- Set parts exclude minifig parts, like the API default.
 
 ## Known gaps / ideas
 - Pick a photo from the gallery instead of the camera (also makes testing possible).

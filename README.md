@@ -4,7 +4,7 @@ Android app: identify LEGO parts, sets and minifigs from a photo, search by numb
 
 ## Setup
 
-Just installing the APK is enough: paste your Rebrickable key in the app's Settings. (Developers can also bake one in below.)
+Just installing the APK is enough. On first launch the app asks how to look up parts: download Rebrickable's database (offline, about 80 MB on the phone) or paste a Rebrickable API key. Both can be changed later in the Settings tab. (Developers can also bake a key in below.)
 
 Create `local.properties` (not committed):
 
@@ -17,7 +17,7 @@ Build: `./gradlew assembleDebug` with JDK 17 (`JAVA_HOME`); Android Studio's bun
 
 ## Using it
 
-- **Settings** (top right): paste your free Rebrickable key (rebrickable.com > Settings > API). Searching parts and sets needs it; scanning does not.
+- **Settings** (tab): *Parts database* downloads the CSV files from rebrickable.com/downloads (16 MB) and builds a local database from them (64 MB), so Search works offline; *Update* refreshes it, *Delete* removes it, and *Where to keep it* moves it between the phone's private storage, shared storage and an SD card. *Rebrickable API key*: optional with the database (used for numbers newer than your copy), needed without it. Scanning needs neither.
 - **Scan**: choose Part, Set or Minifig, take a photo, drag the box round the piece (better accuracy), tap the right match. The colour is guessed from the crop and pre-filled. Choose where it goes: your collection and/or palettes.
 - **Search**: part or set number. For a set, *Add all to collection* is one click; *Choose parts...* lets you tick parts and pick destinations.
 - **Collection**: grid of pieces (picture, code, count). *Send to PC* saves a file BrickCraft reads as the palette "<your name>'s collection".

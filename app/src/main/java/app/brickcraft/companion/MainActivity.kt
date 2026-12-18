@@ -26,7 +26,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import app.brickcraft.companion.ui.Bc
 import app.brickcraft.companion.ui.BrickcraftTheme
-import app.brickcraft.companion.ui.SettingsDialog
+import app.brickcraft.companion.ui.SettingsScreen
+import app.brickcraft.companion.ui.SetupChoice
+import app.brickcraft.companion.ui.SetupScreen
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
@@ -45,7 +50,9 @@ import app.brickcraft.companion.ui.ScanViewModel
 import app.brickcraft.companion.ui.SearchScreen
 import app.brickcraft.companion.ui.SearchViewModel
 
-private val tabs = listOf("Scan", "Search", "Collection", "Palettes")
+private val tabs = listOf("Scan", "Search", "Collection", "Palettes", "Settings")
+private const val SEARCH = 1
+private const val SETTINGS = 4
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -54,11 +61,10 @@ class MainActivity : ComponentActivity() {
         val app = application as App
         setContent {
             BrickcraftTheme {
-                var tab by remember { mutableIntStateOf(0) }
-                var settings by remember { mutableStateOf(false) }
-                if (settings) SettingsDialog(app) { settings = false }
+                var tab by rememberSaveable { mutableIntStateOf(0) }
+                var setup by rememberSaveable { mutableStateOf(app.needsSetup) }
                 val scan: ScanViewModel = viewModel(factory = viewModelFactory { initializer { ScanViewModel(app.brickognize) } })
-                val search: SearchViewModel = viewModel(factory = viewModelFactory { initializer { SearchViewModel(app.rebrickable) } })
+                val search: SearchViewModel = viewModel(factory = viewModelFactory { initializer { SearchViewModel(app.lookup) } })
                 Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding()) {
                     Row(
                         Modifier.fillMaxWidth().background(Bc.Panel).padding(horizontal = 12.dp, vertical = 8.dp),
@@ -67,10 +73,19 @@ class MainActivity : ComponentActivity() {
                         Image(painterResource(R.mipmap.ic_launcher), null, Modifier.size(32.dp))
                         Image(painterResource(R.drawable.wordmark), "BrickCraft", Modifier.height(22.dp))
                         Text("Companion", color = Bc.Dim, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
-                        Text("Settings", color = Bc.Text, style = MaterialTheme.typography.labelLarge,
-                            modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable { settings = true }.padding(horizontal = 10.dp, vertical = 6.dp))
                     }
-                    Row(Modifier.fillMaxWidth().background(Bc.Panel).padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (setup) {
+                        SetupScreen(app) { choice ->
+                            setup = false
+                            tab = when (choice) { SetupChoice.Download -> SETTINGS; SetupChoice.Key -> SEARCH; SetupChoice.Skip -> 0 }
+                        }
+                        return@Column
+                    }
+                    // Five tabs do not fit a narrow phone: the row scrolls sideways.
+                    Row(
+                        Modifier.fillMaxWidth().background(Bc.Panel).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
                         tabs.forEachIndexed { i, name ->
                             val on = tab == i
                             Text(
@@ -82,10 +97,11 @@ class MainActivity : ComponentActivity() {
                     }
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         when (tab) {
-                            0 -> ScanScreen(scan, app.repo, app.rebrickable, onSearchByNumber = { tab = 1 })
-                            1 -> SearchScreen(search, app.repo)
+                            0 -> ScanScreen(scan, app.repo, app.lookup, onSearchByNumber = { tab = SEARCH })
+                            SEARCH -> SearchScreen(search, app.repo, onOpenSettings = { tab = SETTINGS })
                             2 -> CollectionScreen(app)
-                            else -> PalettesScreen(app)
+                            3 -> PalettesScreen(app)
+                            else -> SettingsScreen(app)
                         }
                     }
                 }

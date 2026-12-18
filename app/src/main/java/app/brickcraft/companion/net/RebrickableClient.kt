@@ -15,7 +15,7 @@ data class PartInfo(val partNum: String, val name: String, val imageUrl: String?
 data class SetInfo(val setNum: String, val name: String, val year: Int, val imageUrl: String?)
 data class PartLine(val partNum: String, val name: String, val colorName: String, val quantity: Int, val imageUrl: String?)
 
-class MissingKeyException(message: String = "Search needs a free Rebrickable key. Open Settings (top right) and paste it.") : Exception(message)
+class MissingKeyException(message: String = "Search needs the parts database or a free Rebrickable key. Open the Settings tab to set one up.") : Exception(message)
 
 /** Rebrickable set numbers carry a version suffix; users type "75192" and mean "75192-1". */
 fun normalizeSetNum(raw: String): String = raw.trim().let { if ('-' in it) it else "$it-1" }
@@ -44,7 +44,7 @@ class RebrickableClient(
     private val keyProvider: () -> String,
     private val baseUrl: String = "https://rebrickable.com/api/v3/lego",
     private val http: OkHttpClient = OkHttpClient(),
-) {
+) : LegoSource {
     constructor(key: String, baseUrl: String = "https://rebrickable.com/api/v3/lego", http: OkHttpClient = OkHttpClient()) : this({ key }, baseUrl, http)
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -62,7 +62,7 @@ class RebrickableClient(
                 http.newCall(request).execute().use { r ->
                     when {
                         r.code == 404 -> null
-                        r.code == 401 || r.code == 403 -> throw MissingKeyException("Rebrickable rejected your key. Check it in Settings (top right).")
+                        r.code == 401 || r.code == 403 -> throw MissingKeyException("Rebrickable rejected your key. Check it in the Settings tab.")
                         !r.isSuccessful -> throw NoConnectionException()
                         else -> r.body!!.string()
                     }
@@ -73,15 +73,15 @@ class RebrickableClient(
         }
     }
 
-    suspend fun part(partNum: String): PartInfo? =
+    override suspend fun part(partNum: String): PartInfo? =
         get(url("parts", partNum.trim()))?.let { json.decodeFromString<PartDto>(it) }
             ?.let { PartInfo(it.partNum, it.name, it.imageUrl) }
 
-    suspend fun set(setNum: String): SetInfo? =
+    override suspend fun set(setNum: String): SetInfo? =
         get(url("sets", normalizeSetNum(setNum)))?.let { json.decodeFromString<SetDto>(it) }
             ?.let { SetInfo(it.setNum, it.name, it.year, it.imageUrl) }
 
-    suspend fun setParts(setNum: String): List<PartLine> {
+    override suspend fun setParts(setNum: String): List<PartLine> {
         val lines = mutableListOf<PartLine>()
         var next: HttpUrl? = url("sets", normalizeSetNum(setNum), "parts").newBuilder().addQueryParameter("page_size", "1000").build()
         while (next != null) {

@@ -2,11 +2,14 @@ package app.brickcraft.companion
 
 import android.app.Application
 import androidx.room.Room
+import app.brickcraft.companion.catalog.CatalogManager
 import app.brickcraft.companion.data.AppDatabase
 import app.brickcraft.companion.data.CollectionRepository
 import app.brickcraft.companion.data.MIGRATION_1_2
 import app.brickcraft.companion.net.BrickognizeClient
 import app.brickcraft.companion.net.ImageResolver
+import app.brickcraft.companion.net.LegoSource
+import app.brickcraft.companion.net.LookupChain
 import app.brickcraft.companion.net.RebrickableClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -15,23 +18,41 @@ import kotlinx.coroutines.launch
 
 /** Process-wide singletons: one database, one client per service. */
 class App : Application() {
+    private val prefs by lazy { getSharedPreferences("app", MODE_PRIVATE) }
+
     val repo by lazy {
         CollectionRepository(Room.databaseBuilder(this, AppDatabase::class.java, "collection.db").addMigrations(MIGRATION_1_2).build().dao())
     }
     val brickognize by lazy { BrickognizeClient() }
-    val rebrickable by lazy { RebrickableClient({ rebrickableKey.ifBlank { BuildConfig.REBRICKABLE_KEY } }) }
+    val rebrickable by lazy { RebrickableClient({ effectiveKey }) }
+
+    /** The downloaded copy of Rebrickable's database (Settings tab). */
+    val catalog by lazy { CatalogManager(this) }
+
+    /** Parts and sets: the downloaded database first, the API as a fallback or when nothing is downloaded. */
+    val lookup: LegoSource by lazy { LookupChain(catalog, rebrickable, hasKey = { effectiveKey.isNotBlank() }) }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private val resolver by lazy { ImageResolver(rebrickable, repo) }
+    private val resolver by lazy { ImageResolver(lookup, repo, isLocal = { catalog.ready }) }
     fun requestImage(partNum: String) { scope.launch { resolver.resolve(partNum) } }
 
     /** The user's own Rebrickable key (Settings); the key built in at compile time is only a fallback. */
     var rebrickableKey: String
-        get() = getSharedPreferences("app", MODE_PRIVATE).getString("rebrickable", "").orEmpty()
-        set(v) = getSharedPreferences("app", MODE_PRIVATE).edit().putString("rebrickable", v.trim()).apply()
+        get() = prefs.getString("rebrickable", "").orEmpty()
+        set(v) = prefs.edit().putString("rebrickable", v.trim()).apply()
+
+    private val effectiveKey get() = rebrickableKey.ifBlank { BuildConfig.REBRICKABLE_KEY }
 
     /** The user's name; BrickCraft shows the collection as "<name>'s collection". */
     var userName: String
-        get() = getSharedPreferences("app", MODE_PRIVATE).getString("user", "").orEmpty()
-        set(v) = getSharedPreferences("app", MODE_PRIVATE).edit().putString("user", v).apply()
+        get() = prefs.getString("user", "").orEmpty()
+        set(v) = prefs.edit().putString("user", v).apply()
+
+    /** True once the user answered the first-launch question (download, key, or skip). */
+    var setupDone: Boolean
+        get() = prefs.getBoolean("setup_done", false)
+        set(v) = prefs.edit().putBoolean("setup_done", v).apply()
+
+    /** First launch: nothing chosen yet, no key (people upgrading from 0.2 with a key are not asked) and nothing downloaded. */
+    val needsSetup get() = !setupDone && effectiveKey.isBlank() && !catalog.installed
 }

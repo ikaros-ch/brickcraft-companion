@@ -28,13 +28,12 @@ import androidx.compose.ui.unit.dp
 import app.brickcraft.companion.data.CollectionRepository
 import app.brickcraft.companion.net.PartInfo
 import app.brickcraft.companion.net.PartLine
-import app.brickcraft.companion.net.RebrickableClient
 import app.brickcraft.companion.net.SetInfo
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 
 @Composable
-fun SearchScreen(vm: SearchViewModel, repo: CollectionRepository) {
+fun SearchScreen(vm: SearchViewModel, repo: CollectionRepository, onOpenSettings: () -> Unit = {}) {
     val state by vm.state.collectAsState()
     val palettes by repo.palettes().collectAsState(emptyList())
     val scope = rememberCoroutineScope()
@@ -54,7 +53,10 @@ fun SearchScreen(vm: SearchViewModel, repo: CollectionRepository) {
             SearchState.Idle -> {}
             SearchState.Loading -> Text("Searching...")
             SearchState.NotFound -> Text("Nothing found for \"${query.trim()}\".")
-            is SearchState.NoKey -> Text(s.message)
+            is SearchState.NoKey -> {
+                Text(s.message)
+                androidx.compose.material3.OutlinedButton(onClick = onOpenSettings) { Text("Open Settings") }
+            }
             SearchState.NoConnection -> Text("No connection.")
             is SearchState.Part -> {
                 ItemRow(s.info.name, s.info.partNum, s.info.imageUrl)

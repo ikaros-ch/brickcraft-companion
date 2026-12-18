@@ -42,13 +42,13 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.brickcraft.companion.data.CollectionRepository
 import app.brickcraft.companion.net.Match
 import app.brickcraft.companion.net.PartLine
-import app.brickcraft.companion.net.RebrickableClient
+import app.brickcraft.companion.net.LegoSource
 import app.brickcraft.companion.net.ScanKind
 import kotlinx.coroutines.launch
 import java.io.ByteArrayOutputStream
 
 @Composable
-fun ScanScreen(vm: ScanViewModel, repo: CollectionRepository, rebrickable: RebrickableClient, onSearchByNumber: () -> Unit) {
+fun ScanScreen(vm: ScanViewModel, repo: CollectionRepository, rebrickable: LegoSource, onSearchByNumber: () -> Unit) {
     val color by vm.color.collectAsState()
     val state by vm.state.collectAsState()
     val kind by vm.kind.collectAsState()

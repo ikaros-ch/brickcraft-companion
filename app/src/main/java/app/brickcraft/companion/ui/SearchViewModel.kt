@@ -6,7 +6,7 @@ import app.brickcraft.companion.net.MissingKeyException
 import app.brickcraft.companion.net.NoConnectionException
 import app.brickcraft.companion.net.PartInfo
 import app.brickcraft.companion.net.PartLine
-import app.brickcraft.companion.net.RebrickableClient
+import app.brickcraft.companion.net.LegoSource
 import app.brickcraft.companion.net.SetInfo
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,7 +24,7 @@ sealed interface SearchState {
     data object NoConnection : SearchState
 }
 
-class SearchViewModel(private val client: RebrickableClient) : ViewModel() {
+class SearchViewModel(private val client: LegoSource) : ViewModel() {
     private val _state = MutableStateFlow<SearchState>(SearchState.Idle)
     val state: StateFlow<SearchState> = _state.asStateFlow()
     private var job: Job? = null
