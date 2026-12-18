@@ -108,13 +108,15 @@ fun ScanScreen(vm: ScanViewModel, repo: CollectionRepository, rebrickable: LegoS
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = { picked = null },
                 title = { Text("Add ${m.name}?") },
-                text = { SetActions(m.name, palettes, repo) { rebrickable.setParts(m.id) } },
+                // Once the set is saved, back to the camera for the next piece.
+                text = { SetActions(m.name, palettes, repo, onAdded = { picked = null; vm.clear() }) { rebrickable.setParts(m.id) } },
                 confirmButton = {},
                 dismissButton = { androidx.compose.material3.TextButton(onClick = { picked = null }) { Text("Close") } },
             )
         } else {
             AddDialog(palettes, m.name, initialColor = color, fixedColor = if (k == ScanKind.FIG) "Minifig" else null, onDismiss = { picked = null }) { dests, c, qty ->
                 picked = null
+                vm.clear() // added: back to the camera for the next piece
                 scope.launch {
                     repo.add(dests, PartLine(m.id, m.name, c, qty, m.imageUrl))
                     toast(context, "Added ${m.name}")

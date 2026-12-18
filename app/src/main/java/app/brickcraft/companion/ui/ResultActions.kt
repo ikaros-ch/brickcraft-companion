@@ -37,7 +37,12 @@ import app.brickcraft.companion.net.NoConnectionException
 import app.brickcraft.companion.net.PartLine
 import kotlinx.coroutines.launch
 
-fun toast(context: android.content.Context, text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+/** Shows a short message; safe to call from any thread (it is often called after a database or network call). */
+fun toast(context: android.content.Context, text: String) {
+    val main = android.os.Looper.getMainLooper()
+    if (android.os.Looper.myLooper() == main) Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+    else android.os.Handler(main).post { Toast.makeText(context, text, Toast.LENGTH_SHORT).show() }
+}
 
 /** "My collection" and palette chips plus a "new palette" field. Returns the chosen destinations. */
 @Composable
@@ -136,9 +141,10 @@ fun SetPicker(parts: List<PartLine>, palettes: List<PaletteSummary>, onDismiss: 
 /**
  * The two ways to take a set: everything into the collection in one click, or choose parts and places.
  * [load] fetches the set's parts (the Rebrickable call), so the screens decide when to pay for it.
+ * [onAdded] runs once the parts are saved (Scan uses it to go back to the camera).
  */
 @Composable
-fun SetActions(setName: String, palettes: List<PaletteSummary>, repo: CollectionRepository, load: suspend () -> List<PartLine>) {
+fun SetActions(setName: String, palettes: List<PaletteSummary>, repo: CollectionRepository, onAdded: () -> Unit = {}, load: suspend () -> List<PartLine>) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var choosing by remember { mutableStateOf<List<PartLine>?>(null) }
@@ -147,14 +153,14 @@ fun SetActions(setName: String, palettes: List<PaletteSummary>, repo: Collection
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = {
-            run { val parts = load(); repo.addAll(listOf(Dest.Collection), parts); toast(context, "Added $setName (${parts.sumOf { it.quantity }} pieces)") }
+            run { val parts = load(); repo.addAll(listOf(Dest.Collection), parts); toast(context, "Added $setName (${parts.sumOf { it.quantity }} pieces)"); onAdded() }
         }) { Text("Add all to collection") }
         OutlinedButton(onClick = { run { choosing = load() } }) { Text("Choose parts...") }
     }
     choosing?.let { parts ->
         SetPicker(parts, palettes, onDismiss = { choosing = null }) { dests, picked ->
             choosing = null
-            run { repo.addAll(dests, picked); toast(context, "Added ${picked.sumOf { it.quantity }} pieces") }
+            run { repo.addAll(dests, picked); toast(context, "Added ${picked.sumOf { it.quantity }} pieces"); onAdded() }
         }
     }
 }

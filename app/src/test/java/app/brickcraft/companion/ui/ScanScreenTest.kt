@@ -1,0 +1,116 @@
+package app.brickcraft.companion.ui
+
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import app.brickcraft.companion.data.AppDatabase
+import app.brickcraft.companion.data.CollectionRepository
+import app.brickcraft.companion.net.BrickognizeClient
+import app.brickcraft.companion.net.LegoSource
+import app.brickcraft.companion.net.PartInfo
+import app.brickcraft.companion.net.PartLine
+import app.brickcraft.companion.net.ScanKind
+import app.brickcraft.companion.net.SetInfo
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+
+/** After adding what was scanned, the screen goes back to the camera for the next piece. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class ScanScreenTest {
+    @get:Rule val compose = createComposeRule()
+    private lateinit var server: MockWebServer
+    private lateinit var db: AppDatabase
+    private lateinit var repo: CollectionRepository
+
+    private val lookup = object : LegoSource {
+        override suspend fun part(partNum: String): PartInfo? = null
+        override suspend fun set(setNum: String): SetInfo? = null
+        override suspend fun setParts(setNum: String) = listOf(PartLine("3001", "Brick 2 x 4", "Red", 2, null))
+    }
+
+    @Before fun setUp() {
+        server = MockWebServer().apply {
+            dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest) =
+                    MockResponse().setBody("""{"items":[{"id":"3001","name":"Brick","img_url":"","score":0.9}]}""")
+            }
+            start()
+        }
+        db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase::class.java).allowMainThreadQueries().build()
+        repo = CollectionRepository(db.dao())
+    }
+
+    @After fun tearDown() { db.close(); server.shutdown() }
+
+    /** A scan that has reached "Tap the right match", shown on screen. */
+    private fun scanned(kind: ScanKind): ScanViewModel {
+        val vm = ScanViewModel(BrickognizeClient(server.url("/").toString().trimEnd('/')))
+        compose.setContent { ScanScreen(vm, repo, lookup, onSearchByNumber = {}) }
+        vm.setKind(kind)
+        vm.onCropped(byteArrayOf(1), "Red")
+        settle { vm.state.value is ScanState.Results }
+        compose.onNodeWithText("Tap the right match:").assertExists()
+        return vm
+    }
+
+    /**
+     * Waits for [done], running the main thread's queue meanwhile: the view model resumes there after its network
+     * and database calls, and Robolectric only runs that queue when asked.
+     */
+    private fun settle(done: () -> Boolean) {
+        val until = System.currentTimeMillis() + 5000
+        while (!done()) {
+            check(System.currentTimeMillis() < until) { "timed out" }
+            ShadowLooper.idleMainLooper()
+            compose.waitForIdle()
+            Thread.sleep(10)
+        }
+    }
+
+    private fun backToCamera(vm: ScanViewModel) {
+        settle { vm.state.value == ScanState.Idle }
+        compose.onNodeWithText("Tap the right match:").assertDoesNotExist()
+    }
+
+    @Test fun adding_a_part_goes_back_to_the_camera() {
+        val vm = scanned(ScanKind.PART)
+        compose.onNodeWithText("Brick").performClick()
+        compose.onNodeWithText("Add").performClick()
+        backToCamera(vm)
+        // and the part really was added (quantity 1 is the dialog's default)
+        settle { runBlocking { repo.collection().first() }.isNotEmpty() }
+        assertEquals(1, runBlocking { repo.collection().first() }.single().quantity)
+    }
+
+    @Test fun adding_a_whole_set_goes_back_to_the_camera() {
+        val vm = scanned(ScanKind.SET)
+        compose.onNodeWithText("Brick").performClick()
+        compose.onNodeWithText("Add all to collection").performClick()
+        backToCamera(vm)
+    }
+
+    @Test fun closing_the_dialog_without_adding_keeps_the_matches() {
+        val vm = scanned(ScanKind.PART)
+        compose.onNodeWithText("Brick").performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Tap the right match:").assertExists()
+        assertEquals(true, vm.state.value is ScanState.Results)
+    }
+}
