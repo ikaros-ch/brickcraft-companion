@@ -64,7 +64,7 @@ fun SearchScreen(vm: SearchViewModel, repo: CollectionRepository, onOpenSettings
             }
             is SearchState.Set -> {
                 ItemRow(if (s.info.year > 0) "${s.info.name} (${s.info.year})" else s.info.name, s.info.setNum, s.info.imageUrl)
-                SetActions(s.info.name, palettes, repo) { s.parts }
+                SetActions(app.brickcraft.companion.data.SetRef(s.info.setNum, s.info.name, s.info.imageUrl), palettes, repo) { s.parts }
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(s.parts) { p -> ItemRow("${p.quantity} x ${p.name}", "${p.partNum} - ${p.colorName}", p.imageUrl) }
                 }

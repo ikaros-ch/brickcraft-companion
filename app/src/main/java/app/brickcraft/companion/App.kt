@@ -6,6 +6,7 @@ import app.brickcraft.companion.catalog.CatalogManager
 import app.brickcraft.companion.data.AppDatabase
 import app.brickcraft.companion.data.CollectionRepository
 import app.brickcraft.companion.data.MIGRATION_1_2
+import app.brickcraft.companion.data.MIGRATION_2_3
 import app.brickcraft.companion.net.BrickognizeClient
 import app.brickcraft.companion.net.ImageResolver
 import app.brickcraft.companion.net.LegoSource
@@ -21,7 +22,7 @@ class App : Application() {
     private val prefs by lazy { getSharedPreferences("app", MODE_PRIVATE) }
 
     val repo by lazy {
-        CollectionRepository(Room.databaseBuilder(this, AppDatabase::class.java, "collection.db").addMigrations(MIGRATION_1_2).build().dao())
+        CollectionRepository(Room.databaseBuilder(this, AppDatabase::class.java, "collection.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().dao())
     }
     val brickognize by lazy { BrickognizeClient() }
     val rebrickable by lazy { RebrickableClient({ effectiveKey }) }
@@ -47,6 +48,11 @@ class App : Application() {
     var userName: String
         get() = prefs.getString("user", "").orEmpty()
         set(v) = prefs.edit().putString("user", v).apply()
+
+    /** Collection shown under the sets its parts came from. */
+    var groupBySet: Boolean
+        get() = prefs.getBoolean("group_by_set", false)
+        set(v) = prefs.edit().putBoolean("group_by_set", v).apply()
 
     /** True once the user answered the first-launch question (download, key, or skip). */
     var setupDone: Boolean

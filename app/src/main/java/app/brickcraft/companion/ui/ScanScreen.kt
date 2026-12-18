@@ -109,7 +109,7 @@ fun ScanScreen(vm: ScanViewModel, repo: CollectionRepository, rebrickable: LegoS
                 onDismissRequest = { picked = null },
                 title = { Text("Add ${m.name}?") },
                 // Once the set is saved, back to the camera for the next piece.
-                text = { SetActions(m.name, palettes, repo, onAdded = { picked = null; vm.clear() }) { rebrickable.setParts(m.id) } },
+                text = { SetActions(app.brickcraft.companion.data.SetRef(m.id, m.name, m.imageUrl), palettes, repo, onAdded = { picked = null; vm.clear() }) { rebrickable.setParts(m.id) } },
                 confirmButton = {},
                 dismissButton = { androidx.compose.material3.TextButton(onClick = { picked = null }) { Text("Close") } },
             )

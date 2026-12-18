@@ -31,6 +31,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.brickcraft.companion.data.CollectionRepository
 import app.brickcraft.companion.data.Dest
+import app.brickcraft.companion.data.SetRef
 import app.brickcraft.companion.data.PaletteSummary
 import app.brickcraft.companion.net.MissingKeyException
 import app.brickcraft.companion.net.NoConnectionException
@@ -141,10 +142,10 @@ fun SetPicker(parts: List<PartLine>, palettes: List<PaletteSummary>, onDismiss: 
 /**
  * The two ways to take a set: everything into the collection in one click, or choose parts and places.
  * [load] fetches the set's parts (the Rebrickable call), so the screens decide when to pay for it.
- * [onAdded] runs once the parts are saved (Scan uses it to go back to the camera).
+ * In the collection the parts are filed under [set]. [onAdded] runs once they are saved (Scan uses it to go back to the camera).
  */
 @Composable
-fun SetActions(setName: String, palettes: List<PaletteSummary>, repo: CollectionRepository, onAdded: () -> Unit = {}, load: suspend () -> List<PartLine>) {
+fun SetActions(set: SetRef, palettes: List<PaletteSummary>, repo: CollectionRepository, onAdded: () -> Unit = {}, load: suspend () -> List<PartLine>) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var choosing by remember { mutableStateOf<List<PartLine>?>(null) }
@@ -153,14 +154,14 @@ fun SetActions(setName: String, palettes: List<PaletteSummary>, repo: Collection
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = {
-            run { val parts = load(); repo.addAll(listOf(Dest.Collection), parts); toast(context, "Added $setName (${parts.sumOf { it.quantity }} pieces)"); onAdded() }
+            run { val parts = load(); repo.addAll(listOf(Dest.Collection), parts, from = set); toast(context, "Added ${set.name} (${parts.sumOf { it.quantity }} pieces)"); onAdded() }
         }) { Text("Add all to collection") }
         OutlinedButton(onClick = { run { choosing = load() } }) { Text("Choose parts...") }
     }
     choosing?.let { parts ->
         SetPicker(parts, palettes, onDismiss = { choosing = null }) { dests, picked ->
             choosing = null
-            run { repo.addAll(dests, picked); toast(context, "Added ${picked.sumOf { it.quantity }} pieces"); onAdded() }
+            run { repo.addAll(dests, picked, from = set); toast(context, "Added ${picked.sumOf { it.quantity }} pieces"); onAdded() }
         }
     }
 }

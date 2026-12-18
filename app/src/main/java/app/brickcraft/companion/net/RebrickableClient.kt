@@ -13,7 +13,11 @@ import java.io.IOException
 
 data class PartInfo(val partNum: String, val name: String, val imageUrl: String?)
 data class SetInfo(val setNum: String, val name: String, val year: Int, val imageUrl: String?)
-data class PartLine(val partNum: String, val name: String, val colorName: String, val quantity: Int, val imageUrl: String?)
+/**
+ * A part in a colour, with a count. In the collection [setNum] says which set the pieces came from:
+ * null for the plain view (all sets added together), "" for loose pieces, or a set number.
+ */
+data class PartLine(val partNum: String, val name: String, val colorName: String, val quantity: Int, val imageUrl: String?, val setNum: String? = null)
 
 class MissingKeyException(message: String = "Search needs the parts database or a free Rebrickable key. Open the Settings tab to set one up.") : Exception(message)
 

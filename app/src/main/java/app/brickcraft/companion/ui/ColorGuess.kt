@@ -13,6 +13,9 @@ private val legoColors = listOf(
     "Magenta" to 0x923978, "Purple" to 0x81007B, "Medium Azure" to 0x36AEBF, "Sand Green" to 0xA0BCAC,
 )
 
+/** The common colours as options (name and swatch), for colour pickers. */
+val commonColors: List<ColorOption> get() = legoColors.map { (name, rgb) -> ColorOption(name, rgb) }
+
 private fun nearest(rgb: Int): String {
     val r = Color.red(rgb); val g = Color.green(rgb); val b = Color.blue(rgb)
     return legoColors.minBy { (_, c) ->
