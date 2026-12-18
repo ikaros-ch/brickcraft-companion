@@ -7,7 +7,7 @@
         android:label="Brickcraft Companion"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:theme="@style/AppTheme"
         android:name=".App"
         android:allowBackup="true">
         <activity android:name=".MainActivity" android:exported="true">

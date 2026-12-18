@@ -10,7 +10,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.material3.Card
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,12 +45,17 @@ fun PartGrid(
     ) {
         items(parts, key = { "${it.partNum}/${it.colorName}" }) { p ->
             if (p.imageUrl == null) LaunchedEffect(p.partNum) { needImage(p.partNum) }
-            Card(onClick = { onClick(p) }, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(6.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.size(80.dp).background(Color(0xFFEDEDED))) { AsyncImage(p.imageUrl, null, Modifier.size(80.dp)) }
-                    Text(p.partNum, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(if (showQty) "x ${p.quantity}" else p.colorName.ifBlank { "-" }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // like the PC parts panel: dark tile, picture, "4x" top right, code along the bottom
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(3.dp)).background(Bc.Tile)
+                    .border(1.dp, Bc.Edge.copy(alpha = .4f), RoundedCornerShape(3.dp)).clickable { onClick(p) }.padding(6.dp),
+            ) {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.size(80.dp).background(Color(0xFF3A3B41), RoundedCornerShape(3.dp))) { AsyncImage(p.imageUrl, null, Modifier.size(80.dp)) }
+                    Text(p.partNum, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium, color = Bc.Text)
+                    if (!showQty) Text(p.colorName.ifBlank { "-" }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = Bc.Dim)
                 }
+                if (showQty) Text("${p.quantity}x", Modifier.align(Alignment.TopEnd), style = MaterialTheme.typography.labelMedium, color = Bc.Text)
             }
         }
     }
