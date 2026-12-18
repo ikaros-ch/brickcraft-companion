@@ -88,7 +88,7 @@ fun PalettesScreen(app: App) {
             BackHandler { open = null }
             PaletteDetail(app, current, onBack = { open = null }, send = save)
         }
-        else -> {
+        else -> Column(Modifier.fillMaxSize()) { // the bar above the list, not on it
             BackHandler(chosen.isNotEmpty()) { chosen = emptySet() }
             if (chosen.isNotEmpty()) SelectionBar(chosen.size, onAll = { chosen = palettes.map { it.id }.toSet() }, onDone = { chosen = emptySet() }) {
                 OutlinedButton(onClick = { deletingMany = true }) { Text("Delete") }

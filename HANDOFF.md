@@ -3,18 +3,20 @@
 Android app that identifies LEGO parts/sets/minifigs from a photo, keeps a collection, builds palettes,
 and swaps palettes and custom parts with the PC BrickCraft (Rust CAD) through a file.
 
-- Repo: `ikaros-ch/brickcraft-companion` (private). Active branch: `main` (v0.2.2 is merged; `features-v0-2` is the same up to v0.2.2). v0.3.0 (offline database, Settings tab) is on `main`.
+- Repo: `ikaros-ch/brickcraft-companion` (**public** since 2026-12-18, so the app's update check can read releases without a login). Work happens on `main`; `features-v0-2` is old (v0.2.2).
 - Latest release: see GitHub Releases (debug-signed APK).
 - Package `app.brickcraft.companion`, minSdk 26, Kotlin + Jetpack Compose + Room, JDK 17.
 
 ## What it does
 | Tab | Behaviour |
 |---|---|
-| Scan | Camera -> **crop box** -> Brickognize identifies (Part / Set / Minifig) -> pick match -> choose destinations (collection and/or palettes), colour (guessed from the crop, editable), quantity |
-| Search | Rebrickable lookup by part or set number. Set: **Add all to collection** (one click) or **Choose parts...** (tick parts, pick destinations) |
-| Collection | Grid of tiles: picture, code, `Nx` count. Tap a tile to change quantity or remove. **Send to PC** exports the palette `"<name>'s collection"` |
-| Palettes | Named groups of parts (no quantities). Fill from collection, photos or search. Send one / all to PC. **Import from PC** brings palettes and custom parts. "Custom parts from the PC" list lets you add them to collection/palettes |
-| Settings | **Parts database**: download Rebrickable's CSVs, build a local SQLite file, update, delete, choose/move its folder (private storage, shared storage, SD card). **Rebrickable API key** (optional with the database). First launch shows a setup screen asking for one of the two (or skip). |
+| Scan | Camera -> **crop box** -> Brickognize identifies (Part / Set / Minifig) -> pick match -> choose destinations (collection and/or palettes), colour (**Likely colours** chips: the part's real colours ranked by the photo, best pre-filled), quantity. After adding it goes back to the camera |
+| Search | Lookup by part or set number (database first, API fallback). Adding a part suggests its colours, most common first. Set: **Add all to collection** (one click) or **Choose parts...** (tick parts, pick destinations); the collection remembers which set they came from |
+| Collection | Grid of tiles: picture, code, `Nx` count. **Group by set** (remembered) shows sections per set added from, loose parts last. Tap a tile to change quantity or remove; **long press** to select several: Delete / Colour / To palette (All, Done, Back clears). **Send to PC** exports the palette `"<name>'s collection"` |
+| Palettes | Named groups of parts (no quantities). Fill from collection, photos or search. Long press palettes to delete several; inside one, long press parts: Remove / Colour / Copy to / Move to. Send one / all to PC. **Import from PC** brings palettes and custom parts. "Custom parts from the PC" list lets you add them to collection/palettes |
+| Settings | **Parts database**: download Rebrickable's CSVs, build a local SQLite file, update, delete, choose/move its folder (private storage, shared storage, SD card). **Rebrickable API key** (optional with the database). **About**: repo link and **Check for updates** (GitHub `releases/latest`, offers the APK). First launch shows a setup screen asking for one of the two (or skip). |
+
+Full screen (immersive): the status and navigation bars are hidden and come back for a moment on a swipe from the edge; the header draws under the camera cutout.
 
 Look: dark, IBM Plex Sans, BrickCraft blue accent (`Bc` object in `ui/Theme.kt`), wordmark header, pill tabs.
 
@@ -30,18 +32,19 @@ One file, `*.bcpack.json`, both ways. Spec: [docs/exchange-format.md](docs/excha
 - PC palettes keep only part file names: colours and quantities do not survive the trip to the PC. The PC does not export icons for custom parts.
 
 ## Code map (`app/src/main/java/app/brickcraft/companion`)
-- `data/` Room: `collection_part`, `palette`, `palette_part`, `custom_part`; `MIGRATION_1_2` merges v0.1 "models" into one collection. `CollectionRepository` + `Dest` (where an added part goes).
-- `net/` `BrickognizeClient` (photo -> matches), `RebrickableClient` (key via `keyProvider`; 401/403 -> "key rejected"), `LegoSource` + `LookupChain` (database first, API fallback), `ImageResolver` (looks up pictures for imported parts; 1 request/s only when going to the API).
-- `catalog/` offline database: `Csv` (streaming RFC 4180 reader), `CatalogBuilder` (CSV.gz -> SQLite; SQL kept to Android 8's SQLite 3.18; spares dropped; one picture per part+colour; link prefix stripped), `OfflineCatalog` (queries; set parts = lowest inventory version, summed per part+colour), `CatalogManager` (download to `<dir>/downloads`, build into `catalog.db.tmp` then rename, move, delete, `StateFlow<CatalogState>`; runs on its own scope with a mutex around the open DB). Folder choices are the app's own dirs (`filesDir`, `getExternalFilesDirs`) because SQLite needs a real path, not a SAF folder.
+- `data/` Room v3: `collection_part` (key part+colour+`setNum`, `""` = loose), `owned_set`, `palette`, `palette_part`, `custom_part`; `MIGRATION_1_2` merges v0.1 "models" into one collection, `MIGRATION_2_3` adds `setNum` (existing parts become loose). `CollectionRepository` (`collection()` adds rows up across sets, `collectionBySet()`, fewer pieces come off loose rows first) + `Dest` (where an added part goes) + `SetRef`.
+- `net/` `BrickognizeClient` (photo -> matches), `RebrickableClient` (key via `keyProvider`; 401/403 -> "key rejected"), `LegoSource` + `LookupChain` (database first, API fallback), `ImageResolver` (looks up pictures for imported parts; 1 request/s only when going to the API), `partColors` (`PartColor`: name, RGB, sets; never an error), `UpdateChecker` (GitHub latest release, `isNewer` compares numbers).
+- `catalog/` offline database: `Csv` (streaming RFC 4180 reader), `CatalogBuilder` (CSV.gz -> SQLite; SQL kept to Android 8's SQLite 3.18; spares dropped; one picture per part+colour; link prefix stripped), `OfflineCatalog` (queries; set parts = lowest inventory version, summed per part+colour; `partColors` from `part_colors`, placeholder colours -1/9999 left out), `CatalogManager` (download to `<dir>/downloads`, build into `catalog.db.tmp` then rename, move, delete, `StateFlow<CatalogState>`; runs on its own scope with a mutex around the open DB). Folder choices are the app's own dirs (`filesDir`, `getExternalFilesDirs`) because SQLite needs a real path, not a SAF folder.
 - `export/Exchange.kt` file format encode/decode.
-- `ui/` screens: `ScanScreen`/`ScanViewModel` (state Idle -> Crop -> Loading -> Results), `CropView`, `ColorGuess` (nearest of ~25 LEGO colours), `SearchScreen`, `CollectionScreen`, `PalettesScreen`, `PartGrid`, `ResultActions` (AddDialog, SetPicker, SetActions), `SettingsScreen` (tab), `SetupScreen` (first launch), `Theme`, `ImportPack`.
+- `ui/` screens: `ScanScreen`/`ScanViewModel` (state Idle -> Crop -> Loading -> Results), `CropView`, `ColorGuess` (nearest of ~25 LEGO colours, `colorSample`), `ColorRank` (`rankColors`: pixels vote for the nearest of the part's colours in CIE Lab, commonness adds at most 0.3, white table ignored), `Pickers` (colour chips, colour/palette pick dialogs, confirm), `SearchScreen`, `CollectionScreen`, `PalettesScreen`, `PartGrid` (+ `SectionedPartGrid`, `SelectionBar`), `ResultActions` (AddDialog, SetPicker, SetActions), `SettingsScreen` (tab), `SetupScreen` (first launch), `Theme`, `ImportPack`.
 
 ## Build, test, release
 ```
 ./gradlew assembleDebug testDebugUnitTest      # JDK 17 (JAVA_HOME); Android Studio's JBR 25 breaks Gradle 8.10
-gh release create vX.Y.Z app/build/outputs/apk/debug/app-debug.apk --target features-v0-2
+gh release create vX.Y.Z app/build/outputs/apk/debug/app-debug.apk --target main
 ```
-Bump `versionCode`/`versionName` in `app/build.gradle.kts` first. Debug-signed only; no release keystore yet.
+Bump `versionCode`/`versionName` in `app/build.gradle.kts` first. Debug-signed only; no release keystore yet. The update check offers the first `.apk` asset of the latest release, so keep attaching it.
+Unit tests run one JVM per test class (`forkEvery = 1`, about a minute for the suite): Robolectric + Compose leaked state between classes (after a Collection screen test, the palette list in the next class stopped showing rows that arrived later; not seen on a phone). Compose screen tests wait with `settle {}` (`ui/ComposeSettle.kt`), not `MainDispatcherRule`.
 Emulator note: `adb push` from Git Bash needs `MSYS_NO_PATHCONV=1` for `/sdcard` paths.
 
 ## Testing status
@@ -51,16 +54,20 @@ Emulator note: `adb push` from Git Bash needs `MSYS_NO_PATHCONV=1` for `/sdcard`
   - Round 2 (with an imported sample `.bcpack.json`) confirmed import, custom parts, collection quantities, palette add/remove, relaunch persistence, rotation. Found and fixed in v0.2.2: no confirm on Delete palette, truncated save toast, "1 kinds/1 parts" plurals, white first frame at launch.
   - Reported but not reproduced or not fixable here: Settings key lost when tapping Save with the keyboard open (probably an `adb input text` artefact; Done key and Save both save and show "Key saved"; check on a real phone); the system file picker opened filtered to "Audio" (Android's own remembered filter, the app asks for all files).
 - v0.3.1: Scan goes back to the camera after adding a match (was stuck on "Tap the right match"); covered by Compose UI tests under Robolectric (`ScanScreenTest`).
-- **Never verified**: colour guess on real photos, a real Rebrickable search with a valid key, set add-all against the real API, the phone <-> PC round trip against the PC app.
+- v0.4.0 (118 tests): Compose UI tests for Collection selection/grouping, palette list selection (incl. a check that the selection bar sits above the list: it was drawn over it), the add dialog's colour chips (late suggestions fill the field, typing or a tapped chip is never replaced); pure tests for `rankColors`; catalog schema-2 upgrade; GitHub update check (MockWebServer).
+- On the A55 (v0.4.0): upgrade from a 0.3.x database rebuilt itself in under a minute while search kept working; 3001 suggests Black (1121 sets) / White (1099 sets); Falcon grouped under its set; long press, All, Delete (672 parts at once), recolour, palette copy/remove/delete; dialogs keep the bars hidden; Check for updates said "latest version" (the "Download x.y.z" path is only tested with MockWebServer).
+- **Never verified**: colour ranking on real photos (needs a real scan), a real Rebrickable search with a valid key, set add-all against the real API, the phone <-> PC round trip against the PC app.
 
-## Offline database notes (v0.3.0)
-- Measured with the Dec 2026 data: 65k parts, 46k sets+minifigs; 16.6 MB download, 64 MB database.
+## Offline database notes (v0.3.0, schema 2 since v0.4.0)
+- Measured with the Dec 2026 data: 65k parts, 46k sets+minifigs; 16.6 MB download, 66 MB database (64 MB before the colour table).
+- Schema 2 (`CATALOG_SCHEMA_VERSION`, stored as SQLite `user_version`): `colors.rgb` and `part_colors(part_num, color_id, sets)` = distinct sets per part and colour (spares not counted). After updating from 0.3.x the app rebuilds the database from the kept `downloads/` by itself (no network; ~1 min on the A55) and searches use the old copy meanwhile. If the downloads are gone it keeps the old copy and Settings shows a red "tap Update to get colour suggestions"; colour chips then come from the API (key) or the 25 common colours.
 - On devices (2026-12-18): OPPO CPH2697 (Android 16) download <4 s, build ~1-2 min, move to Android/data worked; Samsung Galaxy A55 SM-A556B (Android 16) build ~3 min, offline search of 3001 / 75192 with no key set returns the right part and the Falcon's parts.
 - Releases v0.3.0+ are signed with the debug key of the build PC. The OPPO had 0.2.0 signed with another key: its data was backed up with `run-as` (`C:\Users\Ikaros\brickcraft-companion-phone-backup-2026-12-18`), the app reinstalled, and the data restored.
 - Download/build runs in the app process (no WorkManager): if Android kills the app mid-way the user taps Download again (partial files are cleaned up).
 - Set parts exclude minifig parts, like the API default.
 
 ## Known gaps / ideas
+- The multi-select *Colour* picker offers the 25 common colours, not the selected parts' own colours.
 - Pick a photo from the gallery instead of the camera (also makes testing possible).
 - Live sync over the local network instead of copying a file.
 - Collection colours are lost on the PC (palette folders hold part names only); consider a PC-side extension.

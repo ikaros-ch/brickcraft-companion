@@ -20,8 +20,8 @@ android {
         applicationId = "app.brickcraft.companion"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.3.1"
+        versionCode = 7
+        versionName = "0.4.0"
         buildConfigField("String", "REBRICKABLE_KEY", "\"${local.getProperty("REBRICKABLE_KEY", "")}\"")
     }
 
@@ -61,3 +61,7 @@ dependencies {
     testImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
+
+// One JVM per test class. Robolectric + Compose leave state behind between classes: after a Collection screen
+// test, a palette list in the next class stopped laying out rows that arrived later. The suite takes about a minute.
+tasks.withType<Test>().configureEach { forkEvery = 1 }
