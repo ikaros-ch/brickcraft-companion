@@ -45,6 +45,11 @@ import app.brickcraft.companion.BuildConfig
 import app.brickcraft.companion.catalog.CatalogManager
 import app.brickcraft.companion.catalog.CatalogState
 import app.brickcraft.companion.catalog.StorageLocation
+import app.brickcraft.companion.net.REPO_URL
+import app.brickcraft.companion.net.UpdateChecker
+import app.brickcraft.companion.net.UpdateResult
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Date
 
@@ -85,6 +90,8 @@ fun SettingsScreen(app: App) {
 
         Section("About") {
             Hint("Brickcraft Companion ${BuildConfig.VERSION_NAME}. Part data from rebrickable.com.")
+            Link("Source code and releases on GitHub", REPO_URL)
+            UpdateCheck(BuildConfig.VERSION_NAME)
         }
     }
 
@@ -179,6 +186,37 @@ fun KeyField(app: App, onSaved: (String) -> Unit = {}) {
         keyboardActions = KeyboardActions(onDone = { save() }),
     )
     Button(onClick = save) { Text("Save key") }
+}
+
+/** A line of blue text that opens [url] in the browser. */
+@Composable
+fun Link(text: String, url: String) {
+    val ctx = LocalContext.current
+    Text(text, style = MaterialTheme.typography.labelLarge, color = Bc.Accent,
+        modifier = Modifier.clickable { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }.padding(vertical = 4.dp))
+}
+
+/** "Check for updates": asks GitHub for the newest release; a newer one can be downloaded (the browser fetches the APK, Android installs it). */
+@Composable
+fun UpdateCheck(current: String, checker: UpdateChecker = remember { UpdateChecker() }) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var checking by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<UpdateResult?>(null) }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedButton(enabled = !checking, onClick = { checking = true; scope.launch { result = checker.check(current); checking = false } }) {
+            Text(if (checking) "Checking..." else "Check for updates")
+        }
+        (result as? UpdateResult.Available)?.let { r ->
+            Button(onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(r.apkUrl ?: r.pageUrl))) }) { Text("Download ${r.version}") }
+        }
+    }
+    when (val r = result) {
+        is UpdateResult.UpToDate -> Hint("You have the latest version (${r.version}).")
+        is UpdateResult.Available -> Hint("Version ${r.version} is out. Download it, then open the file to install it over this one; your collection stays.")
+        is UpdateResult.Failed -> Text(r.message, color = Bc.Red, style = MaterialTheme.typography.labelSmall)
+        null -> {}
+    }
 }
 
 @Composable
