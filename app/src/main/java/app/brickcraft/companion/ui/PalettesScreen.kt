@@ -86,7 +86,7 @@ fun PalettesScreen(app: App) {
                 }
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item { Text("Custom parts from the PC (${custom.size})", Modifier.fillMaxWidth().clickable { open = CUSTOM }) }
-                    items(palettes, key = { it.id }) { p -> Text("${p.name} (${p.partCount})", Modifier.fillMaxWidth().clickable { open = p.id }) }
+                    items(palettes, key = { it.id }) { p -> Text("${p.name} (${p.partCount} ${if (p.partCount == 1) "part" else "parts"})", Modifier.fillMaxWidth().clickable { open = p.id }) }
                 }
                 if (palettes.isEmpty()) Text("Palettes are named groups of parts. Make one, then fill it from your collection or from photos.")
             }
@@ -121,14 +121,24 @@ private fun PaletteDetail(app: App, palette: PaletteSummary, onBack: () -> Unit,
     val scope = rememberCoroutineScope()
     var picking by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<PartLine?>(null) }
+    var deleting by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
-        Header("${palette.name} - ${parts.size} parts", onBack) {
+        Header("${palette.name} - ${parts.size} ${if (parts.size == 1) "part" else "parts"}", onBack) {
             OutlinedButton(onClick = { picking = true }) { Text("Add from collection") }
             OutlinedButton(enabled = parts.isNotEmpty(), onClick = { send("${palette.name}.bcpack.json", Exchange.encode(listOf(palette.name to parts))) }) { Text("Send to PC") }
         }
-        Row(Modifier.padding(horizontal = 16.dp)) { OutlinedButton(onClick = { scope.launch { repo.deletePalette(palette.id); onBack() } }) { Text("Delete palette") } }
-        Text("Add parts from photos on the Scan tab (choose this palette when adding).", Modifier.padding(16.dp))
+        Row(Modifier.padding(horizontal = 16.dp)) { OutlinedButton(onClick = { deleting = true }) { Text("Delete palette") } }
+        Text(if (parts.isEmpty()) "Empty: add parts from your collection, or scan/search and choose this palette. Send to PC works once it has parts." else "Add more from photos on the Scan tab (choose this palette when adding).", Modifier.padding(16.dp))
         PartGrid(parts, showQty = false, Modifier.weight(1f), needImage = { app.requestImage(it) }) { removing = it }
+    }
+    if (deleting) {
+        AlertDialog(
+            onDismissRequest = { deleting = false },
+            title = { Text("Delete ${palette.name}?") },
+            text = { Text("The palette is removed. Parts stay in your collection.") },
+            confirmButton = { TextButton(onClick = { scope.launch { repo.deletePalette(palette.id); onBack() } }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } },
+        )
     }
     if (picking) {
         AlertDialog(

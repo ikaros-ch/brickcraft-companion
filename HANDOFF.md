@@ -1,0 +1,61 @@
+# Handoff: Brickcraft Companion
+
+Android app that identifies LEGO parts/sets/minifigs from a photo, keeps a collection, builds palettes,
+and swaps palettes and custom parts with the PC BrickCraft (Rust CAD) through a file.
+
+- Repo: `ikaros-ch/brickcraft-companion` (private). Active branch: `features-v0-2`. `main` is still the scaffold; nothing has been merged to it.
+- Latest release: see GitHub Releases (debug-signed APK).
+- Package `app.brickcraft.companion`, minSdk 26, Kotlin + Jetpack Compose + Room, JDK 17.
+
+## What it does
+| Tab | Behaviour |
+|---|---|
+| Scan | Camera -> **crop box** -> Brickognize identifies (Part / Set / Minifig) -> pick match -> choose destinations (collection and/or palettes), colour (guessed from the crop, editable), quantity |
+| Search | Rebrickable lookup by part or set number. Set: **Add all to collection** (one click) or **Choose parts...** (tick parts, pick destinations) |
+| Collection | Grid of tiles: picture, code, `Nx` count. Tap a tile to change quantity or remove. **Send to PC** exports the palette `"<name>'s collection"` |
+| Palettes | Named groups of parts (no quantities). Fill from collection, photos or search. Send one / all to PC. **Import from PC** brings palettes and custom parts. "Custom parts from the PC" list lets you add them to collection/palettes |
+| Settings (header) | Rebrickable API key (free; needed for Search and for pictures of imported parts) |
+
+Look: dark, IBM Plex Sans, BrickCraft blue accent (`Bc` object in `ui/Theme.kt`), wordmark header, pill tabs.
+
+## Needs setup
+- **Rebrickable key**: paste in Settings (or `REBRICKABLE_KEY=` in `local.properties` as a build-time fallback). Without it Search and imported-part pictures do not work; Scan does.
+- Internet for Brickognize and Rebrickable.
+
+## PC <-> phone exchange
+One file, `*.bcpack.json`, both ways. Spec: [docs/exchange-format.md](docs/exchange-format.md).
+- Phone -> PC: Send to PC saves the file (system file picker); copy it to the PC, then BrickCraft **File > Import > Palettes and custom parts**.
+- PC -> phone: BrickCraft **File > Export As > Palettes and custom parts**, copy to phone, **Import from PC**.
+- PC side lives in the BrickCraft repo on branch `worktree-agent-af3368595f5635414` (commit `7203b36`; also merged to the local `main` there, unpushed). Rebuild the PC app from it for the menu entries. MCP tools: `exchange_import`, `exchange_export`.
+- PC palettes keep only part file names: colours and quantities do not survive the trip to the PC. The PC does not export icons for custom parts.
+
+## Code map (`app/src/main/java/app/brickcraft/companion`)
+- `data/` Room: `collection_part`, `palette`, `palette_part`, `custom_part`; `MIGRATION_1_2` merges v0.1 "models" into one collection. `CollectionRepository` + `Dest` (where an added part goes).
+- `net/` `BrickognizeClient` (photo -> matches), `RebrickableClient` (key via `keyProvider`; 401/403 -> "key rejected"), `ImageResolver` (looks up pictures for imported parts, 1 request/s).
+- `export/Exchange.kt` file format encode/decode.
+- `ui/` screens: `ScanScreen`/`ScanViewModel` (state Idle -> Crop -> Loading -> Results), `CropView`, `ColorGuess` (nearest of ~25 LEGO colours), `SearchScreen`, `CollectionScreen`, `PalettesScreen`, `PartGrid`, `ResultActions` (AddDialog, SetPicker, SetActions), `SettingsDialog`, `Theme`, `ImportPack`.
+
+## Build, test, release
+```
+./gradlew assembleDebug testDebugUnitTest      # JDK 17 (JAVA_HOME); Android Studio's JBR 25 breaks Gradle 8.10
+gh release create vX.Y.Z app/build/outputs/apk/debug/app-debug.apk --target features-v0-2
+```
+Bump `versionCode`/`versionName` in `app/build.gradle.kts` first. Debug-signed only; no release keystore yet.
+Emulator note: `adb push` from Git Bash needs `MSYS_NO_PATHCONV=1` for `/sdcard` paths.
+
+## Testing status
+- Unit tests (Robolectric + MockWebServer) cover repository, migration, exchange format, colour guess, clients, view models.
+- Two rounds of exploratory testing on a Pixel 8 emulator by a Haiku agent playing a 20-year-old student with no code knowledge.
+  - Round 1 found: Search dead end with no key (fixed: key field in Settings, plain wording), dark-on-dark text (fixed: themed surface), empty sends (fixed: disabled + hint).
+  - Round 2 (with an imported sample `.bcpack.json`) confirmed import, custom parts, collection quantities, palette add/remove, relaunch persistence, rotation. Found and fixed in v0.2.2: no confirm on Delete palette, truncated save toast, "1 kinds/1 parts" plurals, white first frame at launch.
+  - Reported but not reproduced or not fixable here: Settings key lost when tapping Save with the keyboard open (probably an `adb input text` artefact; Done key and Save both save and show "Key saved"; check on a real phone); the system file picker opened filtered to "Audio" (Android's own remembered filter, the app asks for all files).
+- **Never verified**: scanning a real LEGO piece (emulator camera is a fake room), colour guess on real photos, a real Rebrickable search with a valid key, set add-all against the real API, the phone <-> PC round trip against the PC app, behaviour on a physical phone.
+
+## Known gaps / ideas
+- Pick a photo from the gallery instead of the camera (also makes testing possible).
+- Live sync over the local network instead of copying a file.
+- Collection colours are lost on the PC (palette folders hold part names only); consider a PC-side extension.
+- Release signing; `main` merge; wire Rebrickable colour ids to BrickLink ids.
+- Scan "No match" cannot say why (no network vs not recognised); the message does not change when you switch Part/Minifig.
+- Palette tiles show no picture until a Rebrickable key is set (imported parts have names, not pictures).
+- Palette tiles only add/remove; quantities live in the collection. Palette-only parts do not appear in the collection.

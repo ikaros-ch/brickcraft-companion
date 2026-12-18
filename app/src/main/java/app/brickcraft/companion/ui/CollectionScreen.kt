@@ -47,7 +47,8 @@ fun CollectionScreen(app: App) {
                 else save("$user-collection.bcpack.json", Exchange.encode(listOf(collectionPaletteName(user) to parts)))
             }) { Text("Send to PC") }
         }
-        Text("${parts.size} kinds, $total pieces", Modifier.padding(horizontal = 16.dp))
+        if (parts.isEmpty()) Text("Send to PC is available once you have pieces.", Modifier.padding(horizontal = 16.dp), style = androidx.compose.material3.MaterialTheme.typography.labelSmall, color = Bc.Dim)
+        Text("${parts.size} ${if (parts.size == 1) "kind" else "kinds"}, $total ${if (total == 1) "piece" else "pieces"}", Modifier.padding(horizontal = 16.dp))
         if (parts.isEmpty()) Text("Nothing yet. Scan or search a part or set and add it to your collection.", Modifier.padding(16.dp))
         PartGrid(parts, showQty = true, Modifier.weight(1f), needImage = { app.requestImage(it) }) { open = it }
     }
@@ -94,7 +95,7 @@ fun rememberSaver(): (name: String, text: String) -> Unit {
         val text = pending
         if (uri != null && text != null) {
             context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
-            toast(context, "Saved. Copy the file to your PC, then in BrickCraft: File > Import > Palettes and custom parts.")
+            android.widget.Toast.makeText(context, "Saved. Copy it to your PC, then BrickCraft: File > Import > Palettes.", android.widget.Toast.LENGTH_LONG).show()
         }
         pending = null
     }

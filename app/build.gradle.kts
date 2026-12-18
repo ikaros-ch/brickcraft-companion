@@ -20,8 +20,8 @@ android {
         applicationId = "app.brickcraft.companion"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.2.1"
+        versionCode = 4
+        versionName = "0.2.2"
         buildConfigField("String", "REBRICKABLE_KEY", "\"${local.getProperty("REBRICKABLE_KEY", "")}\"")
     }
 
