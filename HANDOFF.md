@@ -50,10 +50,13 @@ Emulator note: `adb push` from Git Bash needs `MSYS_NO_PATHCONV=1` for `/sdcard`
   - Round 1 found: Search dead end with no key (fixed: key field in Settings, plain wording), dark-on-dark text (fixed: themed surface), empty sends (fixed: disabled + hint).
   - Round 2 (with an imported sample `.bcpack.json`) confirmed import, custom parts, collection quantities, palette add/remove, relaunch persistence, rotation. Found and fixed in v0.2.2: no confirm on Delete palette, truncated save toast, "1 kinds/1 parts" plurals, white first frame at launch.
   - Reported but not reproduced or not fixable here: Settings key lost when tapping Save with the keyboard open (probably an `adb input text` artefact; Done key and Save both save and show "Key saved"; check on a real phone); the system file picker opened filtered to "Audio" (Android's own remembered filter, the app asks for all files).
-- **Never verified**: scanning a real LEGO piece (emulator camera is a fake room), colour guess on real photos, a real Rebrickable search with a valid key, set add-all against the real API, the phone <-> PC round trip against the PC app, behaviour on a physical phone.
+- v0.3.1: Scan goes back to the camera after adding a match (was stuck on "Tap the right match"); covered by Compose UI tests under Robolectric (`ScanScreenTest`).
+- **Never verified**: colour guess on real photos, a real Rebrickable search with a valid key, set add-all against the real API, the phone <-> PC round trip against the PC app.
 
 ## Offline database notes (v0.3.0)
-- Measured with the Dec 2026 data: 65k parts, 46k sets+minifigs; build took ~2 min under Robolectric on the PC. Never run on a device yet: the connected phone has 0.2.0 signed with another debug key, so `adb install -r` is refused (uninstalling would wipe its collection).
+- Measured with the Dec 2026 data: 65k parts, 46k sets+minifigs; 16.6 MB download, 64 MB database.
+- On devices (2026-12-18): OPPO CPH2697 (Android 16) download <4 s, build ~1-2 min, move to Android/data worked; Samsung Galaxy A55 SM-A556B (Android 16) build ~3 min, offline search of 3001 / 75192 with no key set returns the right part and the Falcon's parts.
+- Releases v0.3.0+ are signed with the debug key of the build PC. The OPPO had 0.2.0 signed with another key: its data was backed up with `run-as` (`C:\Users\Ikaros\brickcraft-companion-phone-backup-2026-12-18`), the app reinstalled, and the data restored.
 - Download/build runs in the app process (no WorkManager): if Android kills the app mid-way the user taps Download again (partial files are cleaned up).
 - Set parts exclude minifig parts, like the API default.
 
