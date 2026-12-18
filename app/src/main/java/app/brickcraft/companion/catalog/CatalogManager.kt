@@ -67,7 +67,8 @@ class CatalogManager(
     private val downloads get() = File(dir, "downloads")
 
     override val ready get() = catalog != null
-    override val busy get() = job?.isActive == true
+    /** Until the job has really finished: a cancelled build is still writing its temp file. */
+    override val busy get() = job?.isCompleted == false
     val installed get() = dbFile.exists()
 
     /** Opening the existing database at start; every action waits for it so it cannot overwrite their state. */
@@ -89,10 +90,10 @@ class CatalogManager(
     }
 
     fun locations(): List<StorageLocation> {
-        val internal = StorageLocation("Phone (private app storage)", defaultDir(), context.filesDir.usableSpace)
+        val internal = StorageLocation("Phone: internal app storage", defaultDir(), context.filesDir.usableSpace)
         val external = context.getExternalFilesDirs(null).filterNotNull().map { root ->
             val removable = try { Environment.isExternalStorageRemovable(root) } catch (e: IllegalArgumentException) { false }
-            StorageLocation(if (removable) "SD card" else "Phone (shared storage, visible over USB)", File(root, "catalog"), root.usableSpace)
+            StorageLocation(if (removable) "SD card" else "Phone: app folder in Android/data", File(root, "catalog"), root.usableSpace)
         }
         return listOf(internal) + external
     }
@@ -109,7 +110,8 @@ class CatalogManager(
         for (name in CATALOG_FILES) {
             coroutineContext.ensureActive()
             val part = File(dl, gzName(name) + ".part")
-            val req = Request.Builder().url(baseUrl + gzName(name)).build()
+            // identity: keep the bytes as served, so OkHttp never unzips the .gz on the way
+            val req = Request.Builder().url(baseUrl + gzName(name)).header("Accept-Encoding", "identity").build()
             http.newCall(req).execute().use { r ->
                 if (!r.isSuccessful) throw CatalogException("Rebrickable answered ${r.code} for ${gzName(name)}")
                 r.body!!.byteStream().use { input ->
@@ -136,7 +138,9 @@ class CatalogManager(
     private suspend fun build(target: File, dl: File) {
         val tmp = File(target, "catalog.db.tmp")
         val steps = CATALOG_FILES.size + 1
+        val self = coroutineContext[Job]
         CatalogBuilder { file, f ->
+            if (self?.isActive == false) throw CancellationException() // the build blocks; Cancel is checked every 20k rows
             val i = CATALOG_FILES.indexOf(file).let { if (it < 0) CATALOG_FILES.size else it }
             _state.value = CatalogState.Working("Building the database: $file", (i + f) / steps)
         }.build(dl, tmp)

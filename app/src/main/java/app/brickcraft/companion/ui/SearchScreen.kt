@@ -63,7 +63,7 @@ fun SearchScreen(vm: SearchViewModel, repo: CollectionRepository, onOpenSettings
                 Button(onClick = { adding = s.info }) { Text("Add...") }
             }
             is SearchState.Set -> {
-                ItemRow("${s.info.name} (${s.info.year})", s.info.setNum, s.info.imageUrl)
+                ItemRow(if (s.info.year > 0) "${s.info.name} (${s.info.year})" else s.info.name, s.info.setNum, s.info.imageUrl)
                 SetActions(s.info.name, palettes, repo) { s.parts }
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(s.parts) { p -> ItemRow("${p.quantity} x ${p.name}", "${p.partNum} - ${p.colorName}", p.imageUrl) }

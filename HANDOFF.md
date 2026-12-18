@@ -53,7 +53,7 @@ Emulator note: `adb push` from Git Bash needs `MSYS_NO_PATHCONV=1` for `/sdcard`
 - **Never verified**: scanning a real LEGO piece (emulator camera is a fake room), colour guess on real photos, a real Rebrickable search with a valid key, set add-all against the real API, the phone <-> PC round trip against the PC app, behaviour on a physical phone.
 
 ## Offline database notes (v0.3.0)
-- Measured with the Dec 2026 data: 65k parts, 46k sets+minifigs; build took ~2 min under Robolectric on the PC; on a phone it is untested.
+- Measured with the Dec 2026 data: 65k parts, 46k sets+minifigs; build took ~2 min under Robolectric on the PC. Never run on a device yet: the connected phone has 0.2.0 signed with another debug key, so `adb install -r` is refused (uninstalling would wipe its collection).
 - Download/build runs in the app process (no WorkManager): if Android kills the app mid-way the user taps Download again (partial files are cleaned up).
 - Set parts exclude minifig parts, like the API default.
 
