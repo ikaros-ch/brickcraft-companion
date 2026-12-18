@@ -70,6 +70,14 @@ class CatalogManagerTest {
         val names = File(m.dir, "downloads").list()!!.toSet()
         assertEquals(CATALOG_FILES.map(::gzName).toSet(), names)
         assertFalse(File(m.dir, "catalog.db.tmp").exists())
+        assertEquals(listOf("catalog.db", "downloads"), m.dir.list()!!.sorted()) // no build journal left behind
+    }
+
+    @Test fun leftovers_from_an_earlier_build_are_removed_at_start() = runBlocking {
+        val dir = File(ApplicationProvider.getApplicationContext<android.content.Context>().filesDir, "catalog").apply { mkdirs() }
+        val junk = listOf("catalog.db.tmp", "catalog.db.tmp-journal").map { File(dir, it).apply { writeText("x") } }
+        manager().awaitOpened()
+        junk.forEach { assertFalse(it.name, it.exists()) }
     }
 
     @Test fun failed_update_keeps_the_previous_copy() = runBlocking {

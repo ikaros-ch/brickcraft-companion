@@ -24,6 +24,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -33,7 +34,15 @@ import org.robolectric.shadows.ShadowLooper
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class ScanScreenTest {
-    @get:Rule val compose = createComposeRule()
+    /** Outermost rule: the database closes only after the compose rule has disposed the screen that reads it. */
+    @get:Rule(order = 0) val database = object : ExternalResource() {
+        override fun before() {
+            db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase::class.java).allowMainThreadQueries().build()
+            repo = CollectionRepository(db.dao())
+        }
+        override fun after() = db.close()
+    }
+    @get:Rule(order = 1) val compose = createComposeRule()
     private lateinit var server: MockWebServer
     private lateinit var db: AppDatabase
     private lateinit var repo: CollectionRepository
@@ -52,11 +61,9 @@ class ScanScreenTest {
             }
             start()
         }
-        db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase::class.java).allowMainThreadQueries().build()
-        repo = CollectionRepository(db.dao())
     }
 
-    @After fun tearDown() { db.close(); server.shutdown() }
+    @After fun tearDown() = server.shutdown()
 
     /** A scan that has reached "Tap the right match", shown on screen. */
     private fun scanned(kind: ScanKind): ScanViewModel {

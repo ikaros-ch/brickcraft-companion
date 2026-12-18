@@ -72,7 +72,8 @@ class CatalogManager(
     val installed get() = dbFile.exists()
 
     /** Opening the existing database at start; every action waits for it so it cannot overwrite their state. */
-    private val opened = scope.launch { lock.withLock { reopen() } }
+    private val opened = scope.launch { cleanUp(); lock.withLock { reopen() } }
+    internal suspend fun awaitOpened() = opened.join()
 
     /** Opens catalog.db if it is there and publishes the matching state. Call with [lock] held. */
     private fun reopen() { _state.value = open() }
@@ -137,12 +138,11 @@ class CatalogManager(
 
     private suspend fun build(target: File, dl: File) {
         val tmp = File(target, "catalog.db.tmp")
-        val steps = CATALOG_FILES.size + 1
+        val sizes = CATALOG_FILES.associateWith { File(dl, gzName(it)).length() }
         val self = coroutineContext[Job]
         CatalogBuilder { file, f ->
             if (self?.isActive == false) throw CancellationException() // the build blocks; Cancel is checked every 20k rows
-            val i = CATALOG_FILES.indexOf(file).let { if (it < 0) CATALOG_FILES.size else it }
-            _state.value = CatalogState.Working("Building the database: $file", (i + f) / steps)
+            _state.value = CatalogState.Working("Building the database: $file", buildProgress(file, f, sizes))
         }.build(dl, tmp)
         coroutineContext.ensureActive()
         lock.withLock {
@@ -163,7 +163,7 @@ class CatalogManager(
             catalog?.close(); catalog = null
             try {
                 _state.value = CatalogState.Working("Moving", null)
-                val files = from.walkTopDown().filter { it.isFile && !it.name.endsWith(".tmp") && !it.name.endsWith(".part") }.toList()
+                val files = from.walkTopDown().filter { it.isFile && !isLeftover(it.name) }.toList()
                 files.forEachIndexed { i, f ->
                     val dest = File(to.dir, f.relativeTo(from).path)
                     dest.parentFile?.mkdirs()
@@ -220,7 +220,7 @@ class CatalogManager(
     }
 
     private fun cleanUp() {
-        dir.walkTopDown().filter { it.isFile && (it.name.endsWith(".part") || it.name.endsWith(".tmp")) }.forEach { it.delete() }
+        dir.walkTopDown().filter { it.isFile && isLeftover(it.name) }.forEach { it.delete() }
     }
 
     private fun contentLength(name: String): Long = try {
@@ -248,3 +248,21 @@ class CatalogManager(
         const val APPROX_TOTAL_MB = 80
     }
 }
+
+/** The build's share of its progress bar; the indexes made at the end take the rest. */
+private const val BUILD_SHARE = 0.95f
+
+/**
+ * Overall build progress (0..1) while [file] is [fraction] done, each file weighted by its compressed size:
+ * inventory_parts is most of the work, so the bar does not race to 40% on the small files and then sit still.
+ * Without every size, each file counts the same. Any name not in [CATALOG_FILES] means "all files done".
+ */
+internal fun buildProgress(file: String, fraction: Float, sizes: Map<String, Long>): Float {
+    val i = CATALOG_FILES.indexOf(file)
+    if (i < 0) return BUILD_SHARE
+    val weights = if (CATALOG_FILES.all { (sizes[it] ?: 0L) > 0L }) CATALOG_FILES.map { sizes.getValue(it).toFloat() } else CATALOG_FILES.map { 1f }
+    return BUILD_SHARE * (weights.take(i).sum() + fraction * weights[i]) / weights.sum()
+}
+
+/** Files a build or download leaves only when it is interrupted (or, for the journal, by Android's SQLite). */
+private fun isLeftover(name: String) = name.endsWith(".part") || name.endsWith(".tmp") || name.endsWith(".tmp-journal")

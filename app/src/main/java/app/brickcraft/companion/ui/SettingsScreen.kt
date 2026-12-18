@@ -135,10 +135,17 @@ private fun ReadyText(s: CatalogState.Ready) {
     val ctx = LocalContext.current
     val date = if (s.builtAt > 0) DateFormat.getMediumDateFormat(ctx).format(Date(s.builtAt)) else "?"
     Text("Ready: ${"%,d".format(s.parts)} parts, ${"%,d".format(s.sets)} sets and minifigs.")
-    Hint("Downloaded $date. Uses ${mb(s.dbBytes + s.downloadBytes)} (database ${mb(s.dbBytes)}, downloaded files ${mb(s.downloadBytes)}). Tap Update for newer parts.")
+    Hint("Downloaded $date. Uses ${sizeText(s.dbBytes + s.downloadBytes)} (database ${sizeText(s.dbBytes)}, downloaded files ${sizeText(s.downloadBytes)}). Tap Update for newer parts.")
 }
 
-fun mb(bytes: Long) = "${(bytes + 500_000) / 1_000_000} MB"
+/** "64 MB", "1.5 GB", "339 GB". */
+fun sizeText(bytes: Long): String {
+    val mb = (bytes + 500_000) / 1_000_000
+    if (mb < 1000) return "$mb MB"
+    val gb = bytes / 1e9
+    return if (gb < 10) String.format(java.util.Locale.ROOT, "%.1f", gb).removeSuffix(".0") + " GB"
+    else "${(bytes + 500_000_000) / 1_000_000_000} GB"
+}
 
 /** One row per storage place, with its free space. */
 @Composable
@@ -153,7 +160,7 @@ fun LocationPicker(locations: List<StorageLocation>, selected: File, enabled: Bo
                 RadioButton(selected = on, onClick = { onPick(loc) }, enabled = enabled && !on)
                 Column(Modifier.weight(1f)) {
                     Text(loc.label)
-                    Hint("${mb(loc.freeBytes)} free${if (loc.freeBytes < CatalogManager.NEEDED_BYTES) " (not enough)" else ""}")
+                    Hint("${sizeText(loc.freeBytes)} free${if (loc.freeBytes < CatalogManager.NEEDED_BYTES) " (not enough)" else ""}")
                 }
             }
         }

@@ -42,6 +42,8 @@ class CatalogBuilder(private val onProgress: (file: String, fraction: Float) -> 
             db.version = CATALOG_SCHEMA_VERSION
         } finally {
             db.close()
+            // Android keeps an empty journal next to the file (TRUNCATE/PERSIST mode); it is not needed once closed.
+            File(out.path + "-journal").delete()
         }
     }
 
