@@ -1,6 +1,7 @@
 package app.brickcraft.companion.catalog
 
 import android.database.sqlite.SQLiteDatabase
+import app.brickcraft.companion.net.PartColor
 import app.brickcraft.companion.net.PartInfo
 import app.brickcraft.companion.net.PartLine
 import app.brickcraft.companion.net.SetInfo
@@ -15,6 +16,8 @@ class OfflineCatalog(file: File) : Closeable {
     val builtAt: Long = scalar("SELECT v FROM meta WHERE k = 'built_at'")?.toLongOrNull() ?: 0L
     val partCount: Long = scalar("SELECT COUNT(*) FROM parts")?.toLongOrNull() ?: 0L
     val setCount: Long = scalar("SELECT COUNT(*) FROM sets")?.toLongOrNull() ?: 0L
+    /** The [CATALOG_SCHEMA_VERSION] it was built with; older ones lack the colour counts. */
+    val schema: Int = db.version
 
     private fun scalar(sql: String, vararg args: String): String? =
         db.rawQuery(sql, args).use { if (it.moveToFirst()) it.getString(0) else null }
@@ -45,6 +48,21 @@ class OfflineCatalog(file: File) : Closeable {
         """.trimIndent()
         return db.rawQuery(sql, arrayOf(inv)).use { c ->
             buildList { while (c.moveToNext()) add(PartLine(c.getString(0), c.getString(1), c.getString(2), c.getInt(3), unpackImg(c.getString(4)))) }
+        }
+    }
+
+    /** The part's colours, most sets first; null if this database has no colour counts. */
+    fun partColors(partNum: String): List<PartColor>? {
+        if (schema < 2) return null
+        val sql = """
+            SELECT c.name, c.rgb, pc.sets FROM part_colors pc JOIN colors c ON c.id = pc.color_id
+            WHERE pc.part_num = ? AND pc.color_id >= 0 AND pc.color_id <> 9999
+            ORDER BY pc.sets DESC, c.name
+        """.trimIndent()
+        return db.rawQuery(sql, arrayOf(partNum.trim())).use { c ->
+            buildList {
+                while (c.moveToNext()) add(PartColor(c.getString(0), if (c.isNull(1)) null else c.getInt(1), c.getInt(2)))
+            }
         }
     }
 

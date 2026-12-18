@@ -8,6 +8,17 @@ interface LegoSource {
     suspend fun set(setNum: String): SetInfo?
     /** The set's parts without spares, one line per part and colour. */
     suspend fun setParts(setNum: String): List<PartLine>
+    /** The colours the part is made in, most sets first; empty when unknown. */
+    suspend fun partColors(partNum: String): List<PartColor> = emptyList()
+}
+
+/** [LegoSource.partColors] that never fails: colour suggestions are optional. */
+suspend fun LegoSource.colorsOrEmpty(partNum: String): List<PartColor> = try {
+    partColors(partNum)
+} catch (e: kotlinx.coroutines.CancellationException) {
+    throw e
+} catch (e: Exception) {
+    emptyList()
 }
 
 /** What the offline database can answer; null means "not here" (not downloaded, or unknown number). */
@@ -18,6 +29,8 @@ interface OfflineSource {
     suspend fun set(setNum: String): SetInfo?
     /** Null when the set has no inventory in the database. */
     suspend fun setParts(setNum: String): List<PartLine>?
+    /** Null when the database has no colour counts (not downloaded, or built by an older version). */
+    suspend fun partColors(partNum: String): List<PartColor>? = null
 }
 
 /**
@@ -54,4 +67,9 @@ class LookupChain(
         hasKey() -> online.setParts(setNum)
         else -> noSource()
     }
+
+    /** Colour suggestions are a help, never an error: no source or no connection gives an empty list. */
+    override suspend fun partColors(partNum: String): List<PartColor> =
+        (if (offline.ready) offline.partColors(partNum)?.takeIf { it.isNotEmpty() } else null)
+            ?: onlineOrNull { online.partColors(partNum) }.orEmpty()
 }

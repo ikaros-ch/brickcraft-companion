@@ -37,6 +37,24 @@ class RebrickableClientTest {
         assertEquals("/lego/parts/3001/", req.path)
     }
 
+    @Test fun part_colours_take_rgb_from_the_colour_list_fetched_once() = runTest {
+        server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+            override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest) = when (request.path!!.substringBefore('?')) {
+                "/lego/colors/" -> MockResponse().setBody("""{"next":null,"results":[{"id":4,"name":"Red","rgb":"C91A09","is_trans":false},{"id":0,"name":"Black","rgb":"05131D"},{"id":9999,"name":"[No Color/Any Color]","rgb":"05131D"}]}""")
+                "/lego/parts/3001/colors/" -> MockResponse().setBody("""{"next":null,"results":[{"color_id":0,"color_name":"Black","num_sets":120},{"color_id":4,"color_name":"Red","num_sets":900},{"color_id":9999,"color_name":"[No Color/Any Color]","num_sets":3},{"color_id":77,"color_name":"Pearl Gold","num_sets":2}]}""")
+                "/lego/parts/nope/colors/" -> MockResponse().setResponseCode(404)
+                else -> MockResponse().setResponseCode(500)
+            }
+        }
+        val c = client()
+        val expected = listOf(PartColor("Red", 0xC91A09, 900), PartColor("Black", 0x05131D, 120), PartColor("Pearl Gold", null, 2))
+        assertEquals(expected, c.partColors("3001"))
+        assertEquals(expected, c.partColors("3001"))
+        assertEquals(emptyList<PartColor>(), c.partColors("nope"))
+        val paths = List(server.requestCount) { server.takeRequest().path!! }
+        assertEquals(1, paths.count { it.startsWith("/lego/colors/") })
+    }
+
     @Test fun part_returns_null_on_404() = runTest {
         server.enqueue(MockResponse().setResponseCode(404).setBody("""{"detail":"Not found."}"""))
         assertNull(client().part("nope"))

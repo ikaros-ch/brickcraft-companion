@@ -3,6 +3,7 @@ package app.brickcraft.companion.catalog
 import android.content.Context
 import android.os.Environment
 import app.brickcraft.companion.net.OfflineSource
+import app.brickcraft.companion.net.PartColor
 import app.brickcraft.companion.net.PartInfo
 import app.brickcraft.companion.net.PartLine
 import app.brickcraft.companion.net.SetInfo
@@ -30,7 +31,8 @@ data class StorageLocation(val label: String, val dir: File, val freeBytes: Long
 
 sealed interface CatalogState {
     data object Missing : CatalogState
-    data class Ready(val builtAt: Long, val parts: Long, val sets: Long, val dbBytes: Long, val downloadBytes: Long) : CatalogState
+    /** [upToDate] is false for a database built by an older version (no colour suggestions) that could not be rebuilt yet. */
+    data class Ready(val builtAt: Long, val parts: Long, val sets: Long, val dbBytes: Long, val downloadBytes: Long, val upToDate: Boolean = true) : CatalogState
     /** [progress] is 0..1, or null when the size is unknown. */
     data class Working(val step: String, val progress: Float?) : CatalogState
     /** [previous] is the copy still in use, if an update failed. */
@@ -75,6 +77,16 @@ class CatalogManager(
     private val opened = scope.launch { cleanUp(); lock.withLock { reopen() } }
     internal suspend fun awaitOpened() = opened.join()
 
+    /**
+     * A database built by an older version is rebuilt from the downloads kept next to it (no network);
+     * searches keep using it meanwhile. Without the downloads it stays in use and Settings offers a download.
+     */
+    private val upgrade = scope.launch {
+        opened.join()
+        val old = lock.withLock { catalog?.let { it.schema < CATALOG_SCHEMA_VERSION } } ?: false
+        if (old && CATALOG_FILES.all { File(downloads, gzName(it)).isFile }) rebuild()
+    }
+
     /** Opens catalog.db if it is there and publishes the matching state. Call with [lock] held. */
     private fun reopen() { _state.value = open() }
 
@@ -84,7 +96,7 @@ class CatalogManager(
         val f = dbFile
         return if (!f.exists()) CatalogState.Missing else try {
             val c = OfflineCatalog(f).also { catalog = it }
-            CatalogState.Ready(c.builtAt, c.partCount, c.setCount, f.length(), downloads.listFiles().orEmpty().sumOf { it.length() })
+            CatalogState.Ready(c.builtAt, c.partCount, c.setCount, f.length(), downloads.listFiles().orEmpty().sumOf { it.length() }, c.schema >= CATALOG_SCHEMA_VERSION)
         } catch (e: Exception) {
             CatalogState.Failed("The database file could not be opened. Download it again.")
         }
@@ -231,6 +243,7 @@ class CatalogManager(
     override suspend fun part(partNum: String): PartInfo? = query { it.part(partNum) }
     override suspend fun set(setNum: String): SetInfo? = query { it.set(setNum) }
     override suspend fun setParts(setNum: String): List<PartLine>? = query { it.setParts(setNum) }
+    override suspend fun partColors(partNum: String): List<PartColor>? = query { it.partColors(partNum) }
 
     private suspend fun <T> query(block: (OfflineCatalog) -> T?): T? = withContext(io) {
         opened.join()

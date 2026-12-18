@@ -38,9 +38,11 @@ fun guessColor(pixels: IntArray): String {
     return votes.maxByOrNull { it.value }?.key ?: "White"
 }
 
-/** Samples the middle 60% of [bmp] on a 32x32 grid. */
-fun guessColor(bmp: Bitmap): String {
+/** The middle 60% of [bmp] on a 32x32 grid: 361 pixels, enough to tell the colour and small to keep. */
+fun colorSample(bmp: Bitmap): IntArray {
     val small = Bitmap.createScaledBitmap(bmp, 32, 32, true)
     val px = IntArray(32 * 32).also { small.getPixels(it, 0, 32, 0, 0, 32, 32) }
-    return guessColor(IntArray(19 * 19) { px[(6 + it / 19) * 32 + 6 + it % 19] })
+    return IntArray(19 * 19) { px[(6 + it / 19) * 32 + 6 + it % 19] }
 }
+
+fun guessColor(bmp: Bitmap): String = guessColor(colorSample(bmp))

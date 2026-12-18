@@ -38,13 +38,17 @@ class ScanViewModel(private val client: BrickognizeClient) : ViewModel() {
 
     fun onPhoto(jpeg: ByteArray) { _state.value = ScanState.Crop(jpeg) }
 
+    /** Pixels from the middle of the crop, to rank each match's real colours against when adding. */
+    var sample: IntArray? = null
+        private set
+
     /** The user's crop (or the whole photo) is what gets identified. */
-    fun onCropped(jpeg: ByteArray, colorGuess: String) { photo = jpeg; _color.value = colorGuess; identify() }
+    fun onCropped(jpeg: ByteArray, colorGuess: String, sample: IntArray? = null) { photo = jpeg; _color.value = colorGuess; this.sample = sample; identify() }
 
     /** After "No connection" the photo is still here, so retrying needs no new picture. */
     fun retry() = identify()
 
-    fun clear() { job?.cancel(); photo = null; _state.value = ScanState.Idle }
+    fun clear() { job?.cancel(); photo = null; sample = null; _state.value = ScanState.Idle }
 
     private fun identify() {
         val jpeg = photo ?: return

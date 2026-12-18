@@ -13,6 +13,14 @@ import java.io.IOException
 
 data class PartInfo(val partNum: String, val name: String, val imageUrl: String?)
 data class SetInfo(val setNum: String, val name: String, val year: Int, val imageUrl: String?)
+/** A colour a part is made in: [rgb] as 0xRRGGBB (null if unknown) and the number of sets that have it. */
+data class PartColor(val name: String, val rgb: Int?, val sets: Int)
+
+/** Rebrickable's stand-ins ("[Unknown]" -1, "[No Color/Any Color]" 9999): never a colour to suggest. */
+fun isPlaceholderColor(id: Int) = id < 0 || id == 9999
+
+/** "C91A09" to 0xC91A09, or null. */
+fun parseRgb(hex: String?): Int? = hex?.trim()?.removePrefix("#")?.takeIf { it.length == 6 }?.toIntOrNull(16)
 /**
  * A part in a colour, with a count. In the collection [setNum] says which set the pieces came from:
  * null for the plain view (all sets added together), "" for loose pieces, or a set number.
@@ -43,6 +51,10 @@ fun normalizeSetNum(raw: String): String = raw.trim().let { if ('-' in it) it el
     @SerialName("is_spare") val isSpare: Boolean = false,
 )
 @Serializable private data class PageDto(val next: String? = null, val results: List<LineDto> = emptyList())
+@Serializable private data class FullColorDto(val id: Int, val name: String = "", val rgb: String? = null)
+@Serializable private data class ColorPageDto(val next: String? = null, val results: List<FullColorDto> = emptyList())
+@Serializable private data class PartColorDto(@SerialName("color_id") val id: Int, @SerialName("color_name") val name: String = "", @SerialName("num_sets") val sets: Int = 0)
+@Serializable private data class PartColorPageDto(val next: String? = null, val results: List<PartColorDto> = emptyList())
 
 class RebrickableClient(
     private val keyProvider: () -> String,
@@ -84,6 +96,34 @@ class RebrickableClient(
     override suspend fun set(setNum: String): SetInfo? =
         get(url("sets", normalizeSetNum(setNum)))?.let { json.decodeFromString<SetDto>(it) }
             ?.let { SetInfo(it.setNum, it.name, it.year, it.imageUrl) }
+
+    /** Colour id to RGB, fetched once (the part colours endpoint has no RGB). */
+    @Volatile private var rgbById: Map<Int, Int>? = null
+
+    private suspend fun rgbs(): Map<Int, Int> = rgbById ?: run {
+        val all = HashMap<Int, Int>()
+        var next: HttpUrl? = url("colors").newBuilder().addQueryParameter("page_size", "1000").build()
+        while (next != null) {
+            val page = json.decodeFromString<ColorPageDto>(get(next) ?: break)
+            page.results.forEach { c -> parseRgb(c.rgb)?.let { all[c.id] = it } }
+            next = page.next?.toHttpUrl()
+        }
+        all.also { rgbById = it }
+    }
+
+    override suspend fun partColors(partNum: String): List<PartColor> {
+        val found = mutableListOf<PartColorDto>()
+        var next: HttpUrl? = url("parts", partNum.trim(), "colors").newBuilder().addQueryParameter("page_size", "1000").build()
+        while (next != null) {
+            val page = json.decodeFromString<PartColorPageDto>(get(next) ?: break)
+            found += page.results
+            next = page.next?.toHttpUrl()
+        }
+        val kept = found.filterNot { isPlaceholderColor(it.id) }
+        if (kept.isEmpty()) return emptyList()
+        val rgb = rgbs()
+        return kept.sortedWith(compareByDescending<PartColorDto> { it.sets }.thenBy { it.name }).map { PartColor(it.name, rgb[it.id], it.sets) }
+    }
 
     override suspend fun setParts(setNum: String): List<PartLine> {
         val lines = mutableListOf<PartLine>()

@@ -27,6 +27,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import app.brickcraft.companion.net.colorsOrEmpty
+import app.brickcraft.companion.net.PartColor
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,7 +72,8 @@ fun ScanScreen(vm: ScanViewModel, repo: CollectionRepository, rebrickable: LegoS
                 val bmp = remember(s.jpeg) { BitmapFactory.decodeByteArray(s.jpeg, 0, s.jpeg.size) }
                 CropView(bmp, onCancel = vm::clear, modifier = Modifier.weight(1f).fillMaxWidth(), onDone = { cropped ->
                     val out = ByteArrayOutputStream().also { cropped.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
-                    vm.onCropped(out, guessColor(cropped))
+                    val sample = colorSample(cropped)
+                    vm.onCropped(out, guessColor(sample), sample)
                 })
             }
             ScanState.Loading -> Text("Identifying...")
@@ -114,7 +118,10 @@ fun ScanScreen(vm: ScanViewModel, repo: CollectionRepository, rebrickable: LegoS
                 dismissButton = { androidx.compose.material3.TextButton(onClick = { picked = null }) { Text("Close") } },
             )
         } else {
-            AddDialog(palettes, m.name, initialColor = color, fixedColor = if (k == ScanKind.FIG) "Minifig" else null, onDismiss = { picked = null }) { dests, c, qty ->
+            // The photo's colour, ranked against the colours this part is really made in (once they are looked up).
+            val known by produceState<List<PartColor>?>(null, m.id, k) { value = if (k == ScanKind.FIG) emptyList() else rebrickable.colorsOrEmpty(m.id) }
+            val suggestions = remember(known, k) { if (k == ScanKind.FIG) emptyList() else rankColors(vm.sample, known.orEmpty()) }
+            AddDialog(palettes, m.name, initialColor = color, fixedColor = if (k == ScanKind.FIG) "Minifig" else null, suggestions = suggestions, onDismiss = { picked = null }) { dests, c, qty ->
                 picked = null
                 vm.clear() // added: back to the camera for the next piece
                 scope.launch {

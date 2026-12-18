@@ -15,6 +15,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,7 +73,9 @@ fun SearchScreen(vm: SearchViewModel, repo: CollectionRepository, onOpenSettings
         }
     }
     adding?.let { part ->
-        AddDialog(palettes, part.name, onDismiss = { adding = null }) { dests, color, qty ->
+        // No photo here: the colour the part most often comes in is suggested first.
+        val known by produceState(emptyList<app.brickcraft.companion.net.PartColor>(), part.partNum) { value = vm.colorsOf(part.partNum) }
+        AddDialog(palettes, part.name, suggestions = if (known.isEmpty()) emptyList() else rankColors(null, known), onDismiss = { adding = null }) { dests, color, qty ->
             adding = null
             scope.launch {
                 repo.add(dests, PartLine(part.partNum, part.name, color, qty, part.imageUrl))

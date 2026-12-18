@@ -19,6 +19,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,11 +80,16 @@ fun AddDialog(
     itemName: String,
     initialColor: String = "",
     fixedColor: String? = null,
+    suggestions: List<ColorOption> = emptyList(),
     onDismiss: () -> Unit,
     onConfirm: (Set<Dest>, color: String, quantity: Int) -> Unit,
 ) {
     var dests by remember { mutableStateOf(setOf<Dest>(Dest.Collection)) }
     var color by remember { mutableStateOf(initialColor) }
+    // Suggestions can arrive after the dialog opens: the best one fills the field until the user types or taps a colour.
+    var chosen by remember { mutableStateOf(false) }
+    val best = suggestions.firstOrNull()?.name
+    LaunchedEffect(best) { if (!chosen && best != null) color = best }
     var qty by remember { mutableStateOf("1") }
     val quantity = qty.toIntOrNull()?.takeIf { it > 0 }
     AlertDialog(
@@ -91,9 +98,13 @@ fun AddDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 DestinationPicker(palettes) { dests = it }
+                if (fixedColor == null && suggestions.isNotEmpty()) {
+                    Text("Likely colours", style = MaterialTheme.typography.labelSmall, color = Bc.Dim)
+                    ColorChips(suggestions.take(8), color) { color = it; chosen = true }
+                }
                 Row {
                     if (fixedColor == null) {
-                        OutlinedTextField(color, { color = it }, label = { Text("Colour") }, singleLine = true, modifier = Modifier.width(160.dp))
+                        OutlinedTextField(color, { color = it; chosen = true }, label = { Text("Colour") }, singleLine = true, modifier = Modifier.width(160.dp))
                     }
                     OutlinedTextField(qty, { qty = it.filter(Char::isDigit) }, label = { Text("Qty") }, singleLine = true, modifier = Modifier.width(88.dp).padding(start = 8.dp))
                 }

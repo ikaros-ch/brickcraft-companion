@@ -2,6 +2,7 @@ package app.brickcraft.companion.catalog
 
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteStatement
+import app.brickcraft.companion.net.parseRgb
 import java.io.File
 import java.io.FilterInputStream
 import java.io.InputStream
@@ -17,7 +18,8 @@ private const val MEDIA = "https://cdn.rebrickable.com/media/"
 internal fun packImg(url: String): String? = url.trim().takeIf { it.isNotEmpty() }?.removePrefix(MEDIA)
 internal fun unpackImg(stored: String?): String? = stored?.takeIf { it.isNotEmpty() }?.let { if ("://" in it) it else MEDIA + it }
 
-internal const val CATALOG_SCHEMA_VERSION = 1
+/** 2: colours carry RGB and part_colors counts the sets per part and colour (colour suggestions). */
+internal const val CATALOG_SCHEMA_VERSION = 2
 
 /**
  * Turns the downloaded `*.csv.gz` files into one SQLite file.
@@ -35,6 +37,12 @@ class CatalogBuilder(private val onProgress: (file: String, fraction: Float) -> 
             db.execSQL("PRAGMA synchronous=OFF")
             createTables(db)
             for (name in CATALOG_FILES) importFile(db, name, File(srcDir, gzName(name)))
+            onProgress("colours", 0f)
+            // How common each part's colours are: sets that have it (not pieces), versions of a set counted once.
+            db.execSQL(
+                "INSERT INTO part_colors(part_num, color_id, sets) SELECT ip.part_num, ip.color_id, COUNT(DISTINCT i.set_num) " +
+                    "FROM inventory_parts ip JOIN inventories i ON i.id = ip.inventory_id GROUP BY ip.part_num, ip.color_id",
+            )
             onProgress("indexes", 0f)
             db.execSQL("CREATE INDEX inventories_set ON inventories(set_num)")
             db.execSQL("CREATE INDEX inventory_parts_inv ON inventory_parts(inventory_id)")
@@ -49,12 +57,13 @@ class CatalogBuilder(private val onProgress: (file: String, fraction: Float) -> 
 
     private fun createTables(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE meta(k TEXT PRIMARY KEY, v TEXT)")
-        db.execSQL("CREATE TABLE colors(id INTEGER PRIMARY KEY, name TEXT NOT NULL)")
+        db.execSQL("CREATE TABLE colors(id INTEGER PRIMARY KEY, name TEXT NOT NULL, rgb INTEGER)")
         db.execSQL("CREATE TABLE parts(part_num TEXT PRIMARY KEY, name TEXT NOT NULL) WITHOUT ROWID")
         db.execSQL("CREATE TABLE sets(set_num TEXT PRIMARY KEY, name TEXT NOT NULL, year INTEGER NOT NULL, img TEXT) WITHOUT ROWID")
         db.execSQL("CREATE TABLE inventories(id INTEGER PRIMARY KEY, version INTEGER NOT NULL, set_num TEXT NOT NULL)")
         db.execSQL("CREATE TABLE inventory_parts(inventory_id INTEGER NOT NULL, part_num TEXT NOT NULL, color_id INTEGER NOT NULL, quantity INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE part_images(part_num TEXT NOT NULL, color_id INTEGER NOT NULL, img TEXT NOT NULL, PRIMARY KEY(part_num, color_id)) WITHOUT ROWID")
+        db.execSQL("CREATE TABLE part_colors(part_num TEXT NOT NULL, color_id INTEGER NOT NULL, sets INTEGER NOT NULL, PRIMARY KEY(part_num, color_id)) WITHOUT ROWID")
     }
 
     private fun importFile(db: SQLiteDatabase, name: String, file: File) {
@@ -89,9 +98,13 @@ class CatalogBuilder(private val onProgress: (file: String, fraction: Float) -> 
         fun writer(f: (List<String>) -> Unit) = f
         return when (name) {
             "colors" -> {
-                val s = st("INSERT OR REPLACE INTO colors(id, name) VALUES(?, ?)")
-                val id = h.col("id"); val nm = h.col("name")
-                writer { r -> s.bindLong(1, r.int(id)); s.bindString(2, r.at(nm)); s.executeInsert() }
+                val s = st("INSERT OR REPLACE INTO colors(id, name, rgb) VALUES(?, ?, ?)")
+                val id = h.col("id"); val nm = h.col("name"); val rgb = h.col("rgb")
+                writer { r ->
+                    s.bindLong(1, r.int(id)); s.bindString(2, r.at(nm))
+                    parseRgb(r.at(rgb))?.let { s.bindLong(3, it.toLong()) } ?: s.bindNull(3)
+                    s.executeInsert()
+                }
             }
             "parts" -> {
                 val s = st("INSERT OR REPLACE INTO parts(part_num, name) VALUES(?, ?)")

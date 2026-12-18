@@ -10,8 +10,9 @@ class LookupChainTest {
     private val offPart = PartInfo("3001", "offline", null)
     private val onPart = PartInfo("3001", "online", null)
 
-    private class FakeOffline(override var ready: Boolean, override var busy: Boolean = false, val part: PartInfo? = null) : OfflineSource {
+    private class FakeOffline(override var ready: Boolean, override var busy: Boolean = false, val part: PartInfo? = null, val colors: List<PartColor>? = null) : OfflineSource {
         override suspend fun part(partNum: String) = part
+        override suspend fun partColors(partNum: String) = colors
         override suspend fun set(setNum: String): SetInfo? = null
         override suspend fun setParts(setNum: String): List<PartLine>? = null
     }
@@ -21,6 +22,27 @@ class LookupChainTest {
         override suspend fun part(partNum: String): PartInfo? { calls++; fail?.let { throw it }; return part }
         override suspend fun set(setNum: String): SetInfo? { calls++; fail?.let { throw it }; return null }
         override suspend fun setParts(setNum: String): List<PartLine> { calls++; fail?.let { throw it }; return listOf(PartLine("1", "a", "Red", 1, null)) }
+        override suspend fun partColors(partNum: String): List<PartColor> { calls++; fail?.let { throw it }; return listOf(PartColor("Blue", 1, 1)) }
+    }
+
+    private val offColors = listOf(PartColor("Red", 0xC91A09, 5))
+
+    @Test fun colours_come_from_the_database_first() = runTest {
+        val online = FakeOnline(onPart)
+        assertEquals(offColors, LookupChain(FakeOffline(true, colors = offColors), online) { true }.partColors("3001"))
+        assertEquals(0, online.calls)
+    }
+
+    @Test fun colours_fall_back_to_the_api_when_the_database_has_none() = runTest {
+        assertEquals("Blue", LookupChain(FakeOffline(true, colors = emptyList()), FakeOnline(onPart)) { true }.partColors("3001").single().name)
+        assertEquals("Blue", LookupChain(FakeOffline(true, colors = null), FakeOnline(onPart)) { true }.partColors("3001").single().name)
+        assertEquals("Blue", LookupChain(FakeOffline(false), FakeOnline(onPart)) { true }.partColors("3001").single().name)
+    }
+
+    @Test fun colours_are_never_an_error() = runTest {
+        assertEquals(emptyList<PartColor>(), LookupChain(FakeOffline(false), FakeOnline(onPart)) { false }.partColors("3001"))
+        assertEquals(emptyList<PartColor>(), LookupChain(FakeOffline(false), FakeOnline(null, NoConnectionException())) { true }.partColors("3001"))
+        assertEquals(emptyList<PartColor>(), LookupChain(FakeOffline(false, busy = true), FakeOnline(onPart)) { false }.partColors("3001"))
     }
 
     @Test fun offline_answer_wins_without_network() = runTest {

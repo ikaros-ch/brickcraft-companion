@@ -143,6 +143,7 @@ private fun ReadyText(s: CatalogState.Ready) {
     val date = if (s.builtAt > 0) DateFormat.getMediumDateFormat(ctx).format(Date(s.builtAt)) else "?"
     Text("Ready: ${"%,d".format(s.parts)} parts, ${"%,d".format(s.sets)} sets and minifigs.")
     Hint("Downloaded $date. Uses ${sizeText(s.dbBytes + s.downloadBytes)} (database ${sizeText(s.dbBytes)}, downloaded files ${sizeText(s.downloadBytes)}). Tap Update for newer parts.")
+    if (!s.upToDate) Text("Made by an older version of the app: tap Update to get colour suggestions.", color = Bc.Red, style = MaterialTheme.typography.labelSmall)
 }
 
 /** "64 MB", "1.5 GB", "339 GB". */

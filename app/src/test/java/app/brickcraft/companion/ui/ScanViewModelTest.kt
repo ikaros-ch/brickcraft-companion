@@ -62,4 +62,15 @@ class ScanViewModelTest {
         assertEquals(true, v.result() is ScanState.Results)
         assertEquals("Blue", v.color.value)
     }
+
+    @Test fun the_pixel_sample_is_kept_for_the_colour_suggestions_until_the_next_photo() {
+        server.enqueue(MockResponse().setBody(oneItem))
+        val v = vm(); v.onPhoto(byteArrayOf(1))
+        val sample = IntArray(4) { 0xFFC91A09.toInt() }
+        v.onCropped(byteArrayOf(3), "Red", sample)
+        v.result()
+        assertEquals(sample, v.sample)
+        v.clear()
+        assertEquals(null, v.sample)
+    }
 }

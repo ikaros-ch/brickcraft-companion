@@ -7,6 +7,7 @@ import app.brickcraft.companion.net.NoConnectionException
 import app.brickcraft.companion.net.PartInfo
 import app.brickcraft.companion.net.PartLine
 import app.brickcraft.companion.net.LegoSource
+import app.brickcraft.companion.net.colorsOrEmpty
 import app.brickcraft.companion.net.SetInfo
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,6 +26,9 @@ sealed interface SearchState {
 }
 
 class SearchViewModel(private val client: LegoSource) : ViewModel() {
+    /** The colours the part is made in, most sets first (empty when unknown). */
+    suspend fun colorsOf(partNum: String): List<app.brickcraft.companion.net.PartColor> = client.colorsOrEmpty(partNum)
+
     private val _state = MutableStateFlow<SearchState>(SearchState.Idle)
     val state: StateFlow<SearchState> = _state.asStateFlow()
     private var job: Job? = null
