@@ -1,5 +1,7 @@
 package app.brickcraft.companion
 
+import app.brickcraft.companion.data.PartSort
+import app.brickcraft.companion.data.CollectionView
 import android.app.Application
 import androidx.room.Room
 import app.brickcraft.companion.catalog.CatalogManager
@@ -49,10 +51,15 @@ class App : Application() {
         get() = prefs.getString("user", "").orEmpty()
         set(v) = prefs.edit().putString("user", v).apply()
 
-    /** Collection shown under the sets its parts came from. */
-    var groupBySet: Boolean
-        get() = prefs.getBoolean("group_by_set", false)
-        set(v) = prefs.edit().putBoolean("group_by_set", v).apply()
+    /** How the collection is shown ("group_by_set" is what 0.4 and older remembered). */
+    var collectionView: CollectionView
+        get() = CollectionView.entries.firstOrNull { it.name == prefs.getString("collection_view", null) }
+            ?: if (prefs.getBoolean("group_by_set", false)) CollectionView.Sets else CollectionView.All
+        set(v) = prefs.edit().putString("collection_view", v.name).apply()
+
+    var collectionSort: PartSort
+        get() = PartSort.entries.firstOrNull { it.name == prefs.getString("collection_sort", null) } ?: PartSort.Number
+        set(v) = prefs.edit().putString("collection_sort", v.name).apply()
 
     /** True once the user answered the first-launch question (download, key, or skip). */
     var setupDone: Boolean

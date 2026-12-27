@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
@@ -41,12 +42,13 @@ class PalettesScreenTest {
     private fun show() {
         // As in the app: the screen fills a box under the tabs.
         compose.setContent { BrickcraftTheme { Box(Modifier.fillMaxSize()) { PalettesScreen(app) } } }
-        compose.settle { compose.onAllNodesWithText("Ship (1 part)").fetchSemanticsNodes().isNotEmpty() }
+        compose.settle { compose.onAllNodesWithText("Ship").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test fun long_press_selects_palettes_and_delete_removes_them() {
         show()
-        compose.onNodeWithText("Castle (1 part)").performTouchInput { longClick() }
+        compose.onNodeWithText("Castle").assertTextContains("1 part")
+        compose.onNodeWithText("Castle").performTouchInput { longClick() }
         compose.onNodeWithText("1 selected").assertExists()
         compose.onNodeWithText("Delete").performClick()
         compose.onAllNodesWithText("Delete").onLast().performClick()
@@ -55,7 +57,7 @@ class PalettesScreenTest {
 
     @Test fun the_selection_bar_sits_above_the_list_not_on_it() {
         show()
-        compose.onNodeWithText("Castle (1 part)").performTouchInput { longClick() }
+        compose.onNodeWithText("Castle").performTouchInput { longClick() }
         val bar = compose.onNodeWithText("1 selected").getUnclippedBoundsInRoot()
         val first = compose.onNodeWithText("Custom parts from the PC (0)").getUnclippedBoundsInRoot()
         assertTrue("list top ${first.top} is above the bar's bottom ${bar.bottom}", first.top >= bar.bottom)

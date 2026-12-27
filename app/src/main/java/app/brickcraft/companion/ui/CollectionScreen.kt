@@ -1,5 +1,21 @@
 package app.brickcraft.companion.ui
 
+import app.brickcraft.companion.data.categoryOf
+import app.brickcraft.companion.data.PartSort
+import app.brickcraft.companion.data.CollectionView
+import app.brickcraft.companion.data.CATEGORIES
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Box
+import androidx.compose.animation.scaleIn
 import coil.compose.AsyncImage
 import app.brickcraft.companion.R
 import androidx.compose.ui.text.style.TextAlign
@@ -54,67 +70,102 @@ import app.brickcraft.companion.net.PartLine
 import kotlinx.coroutines.launch
 
 /**
- * The user's pieces as a grid, plain or grouped by the set they came from. Long press selects tiles for
- * Delete / Colour / To palette. Exporting sends them to the PC as the palette "<name>'s collection".
+ * The user's pieces: all of them, under the set they came from, or by category like in BrickCraft. Long press selects
+ * tiles for Delete / Colour / To palette. Exporting sends them to the PC as the palette "<name>'s collection".
  */
 @Composable
 fun CollectionScreen(app: App) {
     val repo = app.repo
     val context = LocalContext.current
-    val parts by repo.collection().collectAsState(emptyList())
-    val groups by repo.collectionBySet().collectAsState(emptyList())
-    val palettes by repo.palettes().collectAsState(emptyList())
+    // null until the database answers, so that a list is never shown empty first (it would lose its place).
+    val loaded by remember { repo.collection() }.collectAsState(null)
+    val loadedGroups by remember { repo.collectionBySet() }.collectAsState(null)
+    val palettes by remember { repo.palettes() }.collectAsState(emptyList())
+    val parts = loaded.orEmpty()
+    val groups = loadedGroups.orEmpty()
     val scope = rememberCoroutineScope()
     var user by remember { mutableStateOf(app.userName) }
     var editing by remember { mutableStateOf(false) }
-    var grouped by remember { mutableStateOf(app.groupBySet) }
+    var view by remember { mutableStateOf(app.collectionView) }
+    var sort by remember { mutableStateOf(app.collectionSort) }
+    var category by rememberSaveable { mutableStateOf<String?>(null) }
     var open by remember { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf(setOf<String>()) }
     var action by remember { mutableStateOf<String?>(null) } // "delete" | "colour" | "palette"
     val save = rememberSaver()
-    val total = parts.sumOf { it.quantity }
+    val grouped = view == CollectionView.Sets
+    fun show(v: CollectionView) { view = v; app.collectionView = v; category = null; selected = emptySet() }
 
-    // What is on screen: in the grouped view a tile is one set's pieces, in the plain view all of them.
-    val sections = if (grouped) groups.map { g ->
-        val n = g.parts.sumOf { it.quantity }
-        GridSection(g.set?.name ?: "Loose parts", if (g.set != null) "${g.set.setNum} · ${plural(n, "piece")}" else "Added one by one · ${plural(n, "piece")}", g.parts)
-    } else listOf(GridSection(null, null, parts))
+    val categories = remember(parts, sort) {
+        val by = sort.apply(parts).groupBy { categoryOf(it.name) }
+        CATEGORIES.mapNotNull { name -> by[name]?.let { CategoryGroup(name, it) } }
+    }
+    val current = if (view == CollectionView.Categories) categories.firstOrNull { it.name == category } else null
+    // the last part of an open category went away: back to the categories
+    LaunchedEffect(loaded, category) { if (loaded != null && category != null && current == null) category = null }
+
+    // What is on screen: in the grouped view a tile is one set's pieces, otherwise all of them.
+    val sections = remember(loaded, loadedGroups, view, sort, category) {
+        when (view) {
+            CollectionView.Sets -> groups.map { g ->
+                val n = g.parts.sumOf { it.quantity }
+                GridSection(g.set?.name ?: "Loose parts", if (g.set != null) "${g.set.setNum} · ${plural(n, "piece")}" else "Added one by one · ${plural(n, "piece")}", sort.apply(g.parts))
+            }
+            CollectionView.Categories -> listOf(GridSection(null, null, current?.parts.orEmpty()))
+            CollectionView.All -> listOf(GridSection(null, null, sort.apply(parts)))
+        }
+    }
     val shown = sections.flatMap { it.parts }
     val picked = shown.filter { it.key() in selected }
     // tiles that went away (deleted, recoloured, view switched) leave the selection
-    androidx.compose.runtime.LaunchedEffect(shown) { val keys = shown.map { it.key() }.toSet(); selected = selected.filter { it in keys }.toSet() }
+    LaunchedEffect(shown) { val keys = shown.map { it.key() }.toSet(); selected = selected.filter { it in keys }.toSet() }
+    BackHandler(current != null) { category = null }
     BackHandler(selected.isNotEmpty()) { selected = emptySet() }
 
+    val categoriesPlace = rememberLazyGridState()
+    val partsPlace = key(view, category) { rememberLazyGridState() }
     Column(Modifier.fillMaxSize()) {
-        if (selected.isNotEmpty()) {
+        val counted = current?.parts ?: parts
+        ScreenTitle(
+            current?.name ?: "Collection",
+            if (loaded == null) null else "${plural(counted.size, "kind")}, ${plural(counted.sumOf { it.quantity }, "piece")}",
+            onBack = if (current != null) ({ category = null; selected = emptySet() }) else null,
+        ) { SortButton(sort) { sort = it; app.collectionSort = it; partsPlace.requestScrollToItem(0) } }
+        BarSwitch(selected.isNotEmpty(), bar = {
             SelectionBar(picked.size, onAll = { selected = shown.map { it.key() }.toSet() }, onDone = { selected = emptySet() }) {
                 OutlinedButton(onClick = { action = "delete" }) { Text("Delete") }
                 OutlinedButton(onClick = { action = "colour" }) { Text("Colour") }
                 OutlinedButton(onClick = { action = "palette" }) { Text("To palette") }
             }
-        } else {
+        }) {
             Row(
-                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
+                val byCategory = view == CollectionView.Categories
+                FilterChip(byCategory, onClick = { show(if (byCategory && current == null) CollectionView.All else CollectionView.Categories) }, label = { Text("Categories") })
+                FilterChip(grouped, onClick = { show(if (grouped) CollectionView.All else CollectionView.Sets) }, label = { Text("Group by set") })
                 OutlinedButton(onClick = { editing = true }) { Text(user.ifBlank { "Set your name" }) }
-                OutlinedButton(enabled = parts.isNotEmpty(), onClick = {
-                    if (user.isBlank()) editing = true
-                    else save("$user-collection.bcpack.json", Exchange.encode(listOf(collectionPaletteName(user) to parts)))
-                }) { Text("Send to PC") }
-                FilterChip(selected = grouped, onClick = { grouped = !grouped; app.groupBySet = grouped }, label = { Text("Group by set") })
             }
         }
-        if (parts.isEmpty()) Text("Send to PC is available once you have pieces.", Modifier.padding(horizontal = 16.dp), style = androidx.compose.material3.MaterialTheme.typography.labelSmall, color = Bc.Dim)
-        Text(
-            "${plural(parts.size, "kind")}, ${plural(total, "piece")}" + if (parts.isNotEmpty() && selected.isEmpty()) "  ·  long press to select" else "",
-            Modifier.padding(horizontal = 16.dp),
-        )
-        if (parts.isEmpty()) Text("Nothing yet. Scan or search a part or set and add it to your collection.", Modifier.padding(16.dp))
-        SectionedPartGrid(
-            sections, showQty = true, Modifier.weight(1f), needImage = { app.requestImage(it) }, selected = selected,
-            onLongClick = { selected = selected + it.key() },
-        ) { p -> if (selected.isNotEmpty()) selected = selected.toggle(p) else open = p.key() }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (loaded != null && parts.isEmpty()) Text("Scan or search a part or set to add it here.", Modifier.padding(16.dp), color = Bc.Dim)
+            if (loaded != null && (!grouped || loadedGroups != null)) AnimatedContent(
+                view to current?.name, Modifier.fillMaxSize(), label = "view",
+                transitionSpec = { (fadeIn() + scaleIn(Bc.spring(), 0.94f)) togetherWith fadeOut() },
+            ) { (v, name) ->
+                if (v == CollectionView.Categories && name == null) CategoryGrid(categories, Modifier.fillMaxSize(), app::requestImage, categoriesPlace, FloatingRoom) { category = it }
+                // The page that is fading out has nothing of its own to show any more.
+                else if (v == view && name == current?.name) SectionedPartGrid(
+                    sections, showQty = true, Modifier.fillMaxSize(), needImage = { app.requestImage(it) }, selected = selected,
+                    onLongClick = { selected = selected + it.key() }, state = partsPlace, bottomRoom = FloatingRoom,
+                ) { p -> if (selected.isNotEmpty()) selected = selected.toggle(p) else open = p.key() }
+            }
+            FloatingAction("Send to PC", R.drawable.ic_share, visible = selected.isEmpty(), enabled = parts.isNotEmpty()) {
+                if (user.isBlank()) editing = true
+                else save("$user-collection.bcpack.json", Exchange.encode(listOf(collectionPaletteName(user) to parts)))
+            }
+        }
     }
 
     fun done(msg: String) { selected = emptySet(); action = null; toast(context, msg) }
@@ -162,6 +213,18 @@ fun CollectionScreen(app: App) {
                 OutlinedButton(onClick = { scope.launch { repo.removeFromCollection(listOf(now)); open = null } }, Modifier.heightIn(min = 52.dp)) { Text("Remove") }
                 Button(onClick = done, Modifier.weight(1f).heightIn(min = 52.dp)) { Text("Close") }
             }
+        }
+    }
+}
+
+/** The sort icon with its menu; the order in use has a tick. */
+@Composable
+private fun SortButton(sort: PartSort, onPick: (PartSort) -> Unit) = Box {
+    var menu by remember { mutableStateOf(false) }
+    IconButton(onClick = { menu = true }) { Icon(painterResource(R.drawable.ic_sort), "Sort") }
+    DropdownMenu(menu, onDismissRequest = { menu = false }, containerColor = Bc.Raised, shape = Bc.Corner) {
+        PartSort.entries.forEach { s ->
+            DropdownMenuItem(text = { Text(s.label) }, onClick = { menu = false; onPick(s) }, modifier = Modifier.semantics { selected = s == sort }, trailingIcon = { if (s == sort) Text("\u2713", color = Bc.Accent) })
         }
     }
 }

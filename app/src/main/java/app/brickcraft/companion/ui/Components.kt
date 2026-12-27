@@ -1,5 +1,11 @@
 package app.brickcraft.companion.ui
 
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -36,13 +42,14 @@ import app.brickcraft.companion.R
 
 /** The big title at the top of a screen, with a line under it and an optional back arrow. */
 @Composable
-fun ScreenTitle(text: String, subtitle: String? = null, onBack: (() -> Unit)? = null) {
+fun ScreenTitle(text: String, subtitle: String? = null, onBack: (() -> Unit)? = null, actions: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(start = if (onBack == null) 16.dp else 4.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), "Back") }
-        Column {
+        Column(Modifier.weight(1f)) {
             Text(text, style = if (onBack == null) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
             subtitle?.let { Text(it, color = Bc.Dim) }
         }
+        actions()
     }
 }
 
@@ -58,6 +65,16 @@ fun MainButton(text: String, icon: Int? = null, modifier: Modifier = Modifier, e
         Text(text)
     }
 }
+
+/** Room to leave under a list for [FloatingAction]. */
+val FloatingRoom = 88.dp
+
+/** The main action of a list, over its bottom right corner; it slides away while it is not wanted. */
+@Composable
+fun BoxScope.FloatingAction(text: String, icon: Int, visible: Boolean, enabled: Boolean, onClick: () -> Unit) = AnimatedVisibility(
+    visible, Modifier.align(Alignment.BottomEnd).padding(16.dp),
+    enter = slideInVertically(Bc.spring()) { it * 2 } + fadeIn(), exit = slideOutVertically { it * 2 } + fadeOut(),
+) { MainButton(text, icon, enabled = enabled, onClick = onClick) }
 
 /** One line of a menu: icon, what it is, what it does. */
 @Composable

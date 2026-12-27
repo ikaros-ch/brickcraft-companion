@@ -1,5 +1,16 @@
 package app.brickcraft.companion.ui
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.Alignment
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,35 +50,41 @@ fun SearchScreen(vm: SearchViewModel, repo: CollectionRepository, onOpenSettings
     val palettes by repo.palettes().collectAsState(emptyList())
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
     var adding by remember { mutableStateOf<PartInfo?>(null) }
 
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedTextField(
-            query, { query = it }, label = { Text("Part number (3001) or set number (75192)") }, singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { vm.search(query) }),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Button(onClick = { vm.search(query) }, enabled = query.isNotBlank()) { Text("Search") }
-        when (val s = state) {
-            SearchState.Idle -> {}
-            SearchState.Loading -> Text("Searching...")
-            SearchState.NotFound -> Text("Nothing found for \"${query.trim()}\".")
-            is SearchState.NoKey -> {
-                Text(s.message)
-                androidx.compose.material3.OutlinedButton(onClick = onOpenSettings) { Text("Open Settings") }
-            }
-            SearchState.NoConnection -> Text("No connection.")
-            is SearchState.Part -> {
-                ItemRow(s.info.name, s.info.partNum, s.info.imageUrl)
-                Button(onClick = { adding = s.info }) { Text("Add...") }
-            }
-            is SearchState.Set -> {
-                ItemRow(if (s.info.year > 0) "${s.info.name} (${s.info.year})" else s.info.name, s.info.setNum, s.info.imageUrl)
-                SetActions(app.brickcraft.companion.data.SetRef(s.info.setNum, s.info.name, s.info.imageUrl), palettes, repo) { s.parts }
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(s.parts) { p -> ItemRow("${p.quantity} x ${p.name}", "${p.partNum} - ${p.colorName}", p.imageUrl) }
+    Column(Modifier.fillMaxSize()) {
+        ScreenTitle("Find a part or set")
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedTextField(
+                query, { query = it }, label = { Text("Part number (3001) or set number (75192)") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { if (query.isNotBlank()) vm.search(query) }),
+                colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Bc.Raised, unfocusedContainerColor = Bc.Raised, unfocusedBorderColor = Color.Transparent),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Button(onClick = { vm.search(query) }, Modifier.heightIn(min = 52.dp), enabled = query.isNotBlank()) { Text("Search") }
+            when (val s = state) {
+                SearchState.Idle -> {}
+                SearchState.Loading -> { Text("Searching..."); LinearProgressIndicator(Modifier.fillMaxWidth(), trackColor = Bc.Raised) }
+                SearchState.NotFound -> Text("Nothing found for \"${query.trim()}\".")
+                is SearchState.NoKey -> {
+                    Text(s.message)
+                    OutlinedButton(onClick = onOpenSettings) { Text("Open Settings") }
+                }
+                SearchState.NoConnection -> Text("No connection.")
+                is SearchState.Part -> {
+                    Card { ItemRow(s.info.name, s.info.partNum, s.info.imageUrl) }
+                    MainButton("Add...") { adding = s.info }
+                }
+                is SearchState.Set -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Card { ItemRow(if (s.info.year > 0) "${s.info.name} (${s.info.year})" else s.info.name, s.info.setNum, s.info.imageUrl) }
+                            SetActions(app.brickcraft.companion.data.SetRef(s.info.setNum, s.info.name, s.info.imageUrl), palettes, repo) { s.parts }
+                        }
+                    }
+                    items(s.parts) { p -> Card { ItemRow("${p.quantity} x ${p.name}", "${p.partNum}, ${p.colorName}", p.imageUrl) } }
                 }
             }
         }
@@ -86,9 +103,12 @@ fun SearchScreen(vm: SearchViewModel, repo: CollectionRepository, onOpenSettings
 }
 
 @Composable
+private fun Card(content: @Composable () -> Unit) = Box(Modifier.fillMaxWidth().clip(Bc.Corner).background(Bc.Tile).padding(10.dp)) { content() }
+
+@Composable
 fun ItemRow(title: String, subtitle: String, imageUrl: String?) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        AsyncImage(imageUrl, contentDescription = null, modifier = Modifier.size(64.dp))
-        Column { Text(title); Text(subtitle) }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        AsyncImage(imageUrl, contentDescription = null, modifier = Modifier.size(64.dp).clip(Bc.Corner))
+        Column { Text(title); Text(subtitle, color = Bc.Dim) }
     }
 }

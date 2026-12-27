@@ -87,8 +87,8 @@ class AppShellTest {
         runBlocking { app.repo.add(listOf(Dest.NewPalette("Castle")), PartLine("3001", "Brick 2 x 4", "Red", 1, null)) }
         show()
         tab("Palettes").performClick()
-        compose.settle { shown("Castle (1 part)") }
-        compose.onNodeWithText("Castle (1 part)").performClick()
+        compose.settle { shown("Castle") }
+        compose.onNodeWithText("Castle").performClick()
         compose.settle { shown("Delete palette") }
         tab("Search").performClick()
         compose.settle { !shown("Delete palette") }

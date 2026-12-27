@@ -1,14 +1,21 @@
 package app.brickcraft.companion.ui
 
+import app.brickcraft.companion.R
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.ripple
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.border
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -24,7 +31,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -50,8 +56,9 @@ private const val CUSTOM = -1L
 @Composable
 fun PalettesScreen(app: App) {
     val repo = app.repo
-    val palettes by repo.palettes().collectAsState(emptyList())
-    val custom by repo.customParts().collectAsState(emptyList())
+    val loaded by remember { repo.palettes() }.collectAsState(null)
+    val palettes = loaded.orEmpty()
+    val custom by remember { repo.customParts() }.collectAsState(emptyList())
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Long?>(null) }
@@ -73,7 +80,7 @@ fun PalettesScreen(app: App) {
             val lines = custom.map { PartLine(Exchange.fromFile(it.file), it.name, "", 1, it.icon) }
             var adding by remember { mutableStateOf<PartLine?>(null) }
             Column(Modifier.fillMaxSize()) {
-                Header("Custom parts from the PC", onBack = { open = null })
+                ScreenTitle("Custom parts", "From the PC", onBack = { open = null })
                 if (lines.isEmpty()) Text("None yet. Export from BrickCraft on the PC, then use Import here.", Modifier.padding(16.dp))
                 PartGrid(lines, showQty = false, Modifier.weight(1f)) { adding = it }
             }
@@ -88,36 +95,38 @@ fun PalettesScreen(app: App) {
             BackHandler { open = null }
             PaletteDetail(app, current, onBack = { open = null }, send = save)
         }
-        else -> Column(Modifier.fillMaxSize()) { // the bar above the list, not on it
+        loaded != null -> Column(Modifier.fillMaxSize()) { // the bar above the list, not on it
             BackHandler(chosen.isNotEmpty()) { chosen = emptySet() }
-            if (chosen.isNotEmpty()) SelectionBar(chosen.size, onAll = { chosen = palettes.map { it.id }.toSet() }, onDone = { chosen = emptySet() }) {
-                OutlinedButton(onClick = { deletingMany = true }) { Text("Delete") }
-            }
-            Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (chosen.isEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ScreenTitle("Palettes", plural(palettes.size, "palette"))
+            BarSwitch(chosen.isNotEmpty(), bar = {
+                SelectionBar(chosen.size, onAll = { chosen = palettes.map { it.id }.toSet() }, onDone = { chosen = emptySet() }) {
+                    OutlinedButton(onClick = { deletingMany = true }) { Text("Delete") }
+                }
+            }) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { naming = true }) { Text("New") }
                     OutlinedButton(onClick = { import.launch(arrayOf("*/*")) }) { Text("Import from PC") }
-                    OutlinedButton(enabled = palettes.isNotEmpty(), onClick = {
-                        scope.launch { save("palettes.bcpack.json", Exchange.encode(palettes.map { it.name to repo.paletteParts(it.id).first() })) }
-                    }) { Text("Send all to PC") }
                 }
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    item { Text("Custom parts from the PC (${custom.size})", Modifier.fillMaxWidth().clickable(enabled = chosen.isEmpty()) { open = CUSTOM }.padding(vertical = 8.dp)) }
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = FloatingRoom), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item(key = "custom") { PaletteRow("Custom parts from the PC (${custom.size})", null, false, Modifier.animateItem()) { if (chosen.isEmpty()) open = CUSTOM } }
                     items(palettes, key = { it.id }) { p ->
                         val on = p.id in chosen
+                        PaletteRow(p.name, plural(p.partCount, "part"), on, Modifier.animateItem(), onLongClick = { chosen = chosen + p.id }) {
+                            if (chosen.isEmpty()) open = p.id else chosen = if (on) chosen - p.id else chosen + p.id
+                        }
+                    }
+                    item(key = "hint") {
                         Text(
-                            (if (on) "✓  " else "") + "${p.name} (${plural(p.partCount, "part")})",
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(if (on) Bc.Accent.copy(alpha = .18f) else Color.Transparent)
-                                .semantics { selected = on }
-                                .combinedClickable(
-                                    onLongClick = { chosen = chosen + p.id },
-                                    onClick = { if (chosen.isEmpty()) open = p.id else chosen = if (on) chosen - p.id else chosen + p.id },
-                                ).padding(vertical = 8.dp, horizontal = 4.dp),
+                            if (palettes.isEmpty()) "Palettes are named groups of parts. Make one, then fill it from your collection or from photos." else "Long press palettes to select several.",
+                            Modifier.animateItem().padding(vertical = 4.dp), color = Bc.Dim,
                         )
                     }
                 }
-                if (palettes.isNotEmpty() && chosen.isEmpty()) Text("Long press palettes to select several.", style = MaterialTheme.typography.labelSmall, color = Bc.Dim)
-                if (palettes.isEmpty()) Text("Palettes are named groups of parts. Make one, then fill it from your collection or from photos.")
+                FloatingAction("Send all to PC", R.drawable.ic_share, visible = chosen.isEmpty(), enabled = palettes.isNotEmpty()) {
+                    scope.launch { save("palettes.bcpack.json", Exchange.encode(palettes.map { it.name to repo.paletteParts(it.id).first() })) }
+                }
             }
         }
     }
@@ -130,21 +139,29 @@ fun PalettesScreen(app: App) {
     if (naming) NameSheet("New palette", "Name", confirm = "Create", onDismiss = { naming = false }) { naming = false; scope.launch { open = repo.createPalette(it) } }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Header(title: String, onBack: () -> Unit, actions: @Composable () -> Unit = {}) {
-    Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = onBack) { Text("Back") }
-        actions()
+private fun PaletteRow(name: String, count: String?, on: Boolean, modifier: Modifier, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    Row(
+        modifier.fillMaxWidth().pressScale(source).clip(Bc.Corner).background(Bc.Tile).border(2.dp, if (on) Bc.Accent else Color.Transparent, Bc.Corner)
+            .semantics { selected = on }.combinedClickable(source, ripple(), onLongClick = onLongClick, onClick = onClick)
+            .heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (on) Text("\u2713", color = Bc.Accent)
+        Text(name, Modifier.weight(1f))
+        count?.let { Text(it, color = Bc.Dim) }
     }
-    Text(title, Modifier.padding(horizontal = 16.dp))
 }
 
 @Composable
 private fun PaletteDetail(app: App, palette: PaletteSummary, onBack: () -> Unit, send: (String, String) -> Unit) {
     val repo = app.repo
-    val parts by repo.paletteParts(palette.id).collectAsState(emptyList())
-    val collection by repo.collection().collectAsState(emptyList())
-    val allPalettes by repo.palettes().collectAsState(emptyList())
+    val loaded by remember(palette.id) { repo.paletteParts(palette.id) }.collectAsState(null)
+    val parts = loaded.orEmpty()
+    val collection by remember { repo.collection() }.collectAsState(emptyList())
+    val allPalettes by remember { repo.palettes() }.collectAsState(emptyList())
     val scope = rememberCoroutineScope()
     var picking by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<PartLine?>(null) }
@@ -156,26 +173,30 @@ private fun PaletteDetail(app: App, palette: PaletteSummary, onBack: () -> Unit,
     LaunchedEffect(parts) { val keys = parts.map { it.key() }.toSet(); selected = selected.filter { it in keys }.toSet() }
     BackHandler(selected.isNotEmpty()) { selected = emptySet() }
     Column(Modifier.fillMaxSize()) {
-        if (selected.isNotEmpty()) {
+        ScreenTitle(palette.name, if (loaded == null) null else plural(parts.size, "part"), onBack)
+        BarSwitch(selected.isNotEmpty(), bar = {
             SelectionBar(picked.size, onAll = { selected = parts.map { it.key() }.toSet() }, onDone = { selected = emptySet() }) {
                 OutlinedButton(onClick = { action = "remove" }) { Text("Remove") }
                 OutlinedButton(onClick = { action = "colour" }) { Text("Colour") }
                 OutlinedButton(onClick = { action = "copy" }) { Text("Copy to") }
                 OutlinedButton(onClick = { action = "move" }) { Text("Move to") }
             }
-            Text("${palette.name} - ${plural(parts.size, "part")}", Modifier.padding(16.dp))
-        } else {
-            Header("${palette.name} - ${plural(parts.size, "part")}", onBack) {
+        }) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { picking = true }) { Text("Add from collection") }
-                OutlinedButton(enabled = parts.isNotEmpty(), onClick = { send("${palette.name}.bcpack.json", Exchange.encode(listOf(palette.name to parts))) }) { Text("Send to PC") }
+                OutlinedButton(onClick = { deleting = true }) { Text("Delete palette") }
             }
-            Row(Modifier.padding(horizontal = 16.dp)) { OutlinedButton(onClick = { deleting = true }) { Text("Delete palette") } }
-            Text(if (parts.isEmpty()) "Empty: add parts from your collection, or scan/search and choose this palette. Send to PC works once it has parts." else "Long press parts to select several. Add more from photos on the Scan tab (choose this palette when adding).", Modifier.padding(16.dp))
         }
-        PartGrid(
-            parts, showQty = false, Modifier.weight(1f), needImage = { app.requestImage(it) }, selected = selected,
-            onLongClick = { selected = selected + it.key() },
-        ) { p -> if (selected.isNotEmpty()) selected = selected.toggle(p) else removing = p }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (loaded != null && parts.isEmpty()) Text("Empty: add parts from your collection, or scan or search a part and choose this palette.", Modifier.padding(16.dp), color = Bc.Dim)
+            if (loaded != null) PartGrid(
+                parts, showQty = false, Modifier.fillMaxSize(), needImage = { app.requestImage(it) }, selected = selected,
+                onLongClick = { selected = selected + it.key() }, bottomRoom = FloatingRoom,
+            ) { p -> if (selected.isNotEmpty()) selected = selected.toggle(p) else removing = p }
+            FloatingAction("Send to PC", R.drawable.ic_share, visible = selected.isEmpty(), enabled = parts.isNotEmpty()) {
+                send("${palette.name}.bcpack.json", Exchange.encode(listOf(palette.name to parts)))
+            }
+        }
     }
     fun done(msg: String) { selected = emptySet(); action = null; toast(context, msg) }
     when (action) {
