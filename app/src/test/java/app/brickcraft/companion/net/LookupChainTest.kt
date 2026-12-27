@@ -75,7 +75,7 @@ class LookupChainTest {
 
     @Test fun nothing_set_up_asks_for_settings() = runTest {
         try { LookupChain(FakeOffline(false), FakeOnline(onPart)) { false }.part("3001"); fail() } catch (e: MissingKeyException) {
-            assertTrue(e.message!!.contains("Settings tab"))
+            assertTrue(e.message!!.contains("More > Settings"))
         }
     }
 

@@ -27,7 +27,7 @@ fun parseRgb(hex: String?): Int? = hex?.trim()?.removePrefix("#")?.takeIf { it.l
  */
 data class PartLine(val partNum: String, val name: String, val colorName: String, val quantity: Int, val imageUrl: String?, val setNum: String? = null)
 
-class MissingKeyException(message: String = "Search needs the parts database or a free Rebrickable key. Open the Settings tab to set one up.") : Exception(message)
+class MissingKeyException(message: String = "Search needs the parts database or a free Rebrickable key. Open More > Settings to set one up.") : Exception(message)
 
 /** Rebrickable set numbers carry a version suffix; users type "75192" and mean "75192-1". */
 fun normalizeSetNum(raw: String): String = raw.trim().let { if ('-' in it) it else "$it-1" }
@@ -78,7 +78,7 @@ class RebrickableClient(
                 http.newCall(request).execute().use { r ->
                     when {
                         r.code == 404 -> null
-                        r.code == 401 || r.code == 403 -> throw MissingKeyException("Rebrickable rejected your key. Check it in the Settings tab.")
+                        r.code == 401 || r.code == 403 -> throw MissingKeyException("Rebrickable rejected your key. Check it under More > Settings.")
                         !r.isSuccessful -> throw NoConnectionException()
                         else -> r.body!!.string()
                     }

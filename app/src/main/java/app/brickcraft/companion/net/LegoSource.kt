@@ -44,7 +44,7 @@ class LookupChain(
     private val hasKey: () -> Boolean,
 ) : LegoSource {
     private fun noSource(): Nothing = throw if (offline.busy) {
-        MissingKeyException("The parts database is still downloading. Search works as soon as it is done (see the Settings tab).")
+        MissingKeyException("The parts database is still downloading. Search works as soon as it is done (see More > Settings).")
     } else MissingKeyException()
 
     private suspend fun <T> onlineOrNull(block: suspend () -> T?): T? =

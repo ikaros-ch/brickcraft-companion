@@ -54,7 +54,7 @@ fun PalettesScreen(app: App) {
     val custom by repo.customParts().collectAsState(emptyList())
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    var open by remember { mutableStateOf<Long?>(null) }
+    var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Long?>(null) }
     var naming by remember { mutableStateOf(false) }
     var chosen by remember { mutableStateOf(setOf<Long>()) }
     var deletingMany by remember { mutableStateOf(false) }

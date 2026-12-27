@@ -59,6 +59,7 @@ dependencies {
     // Compose UI tests under Robolectric; the manifest adds the empty activity they host the screen in.
     testImplementation(platform("androidx.compose:compose-bom:2024.12.01"))
     testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("androidx.test.espresso:espresso-core:3.5.1")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
 

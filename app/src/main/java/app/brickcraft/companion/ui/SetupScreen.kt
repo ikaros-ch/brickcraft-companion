@@ -31,7 +31,7 @@ enum class SetupChoice { Download, Key, Skip }
 
 /**
  * First launch: how should the app look up parts and sets? Download Rebrickable's database, paste an API key, or skip
- * (Scan works without either). Everything here can be changed later in the Settings tab.
+ * (Scan works without either). Everything here can be changed later under More > Settings.
  */
 @Composable
 fun SetupScreen(app: App, onDone: (SetupChoice) -> Unit) {
@@ -61,7 +61,7 @@ fun SetupScreen(app: App, onDone: (SetupChoice) -> Unit) {
         }
 
         TextButton(onClick = { app.setupDone = true; onDone(SetupChoice.Skip) }) { Text("Skip for now (Scan works without either)") }
-        Hint("You can change this any time in the Settings tab.")
+        Hint("You can change this any time under More > Settings.")
     }
 }
 

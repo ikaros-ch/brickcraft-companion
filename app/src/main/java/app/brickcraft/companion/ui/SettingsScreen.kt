@@ -1,7 +1,5 @@
 package app.brickcraft.companion.ui
 
-import android.content.Intent
-import android.net.Uri
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -53,7 +51,7 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Date
 
-/** Settings tab: the downloaded database (download, update, where it lives, delete) and the Rebrickable API key. */
+/** The Settings page under More: the downloaded database (download, update, where it lives, delete) and the Rebrickable API key. */
 @Composable
 fun SettingsScreen(app: App) {
     val state by app.catalog.state.collectAsState()
@@ -194,7 +192,7 @@ fun KeyField(app: App, onSaved: (String) -> Unit = {}) {
 fun Link(text: String, url: String) {
     val ctx = LocalContext.current
     Text(text, style = MaterialTheme.typography.labelLarge, color = Bc.Accent,
-        modifier = Modifier.clickable { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }.padding(vertical = 4.dp))
+        modifier = Modifier.clickable { openUrl(ctx, url) }.padding(vertical = 4.dp))
 }
 
 /** "Check for updates": asks GitHub for the newest release; a newer one can be downloaded (the browser fetches the APK, Android installs it). */
@@ -209,7 +207,7 @@ fun UpdateCheck(current: String, checker: UpdateChecker = remember { UpdateCheck
             Text(if (checking) "Checking..." else "Check for updates")
         }
         (result as? UpdateResult.Available)?.let { r ->
-            Button(onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(r.apkUrl ?: r.pageUrl))) }) { Text("Download ${r.version}") }
+            Button(onClick = { openUrl(ctx, r.apkUrl ?: r.pageUrl) }) { Text("Download ${r.version}") }
         }
     }
     when (val r = result) {
@@ -226,6 +224,6 @@ fun GetKeyLink() {
     Text(
         "It is free: make an account on rebrickable.com, then open your Profile > Settings > API. Open rebrickable.com",
         style = MaterialTheme.typography.labelSmall, color = Bc.Accent,
-        modifier = Modifier.clickable { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://rebrickable.com/api/"))) },
+        modifier = Modifier.clickable { openUrl(ctx, "https://rebrickable.com/api/") },
     )
 }
