@@ -74,4 +74,11 @@ class PartPainterTest {
         readMesh("a") { asked++; if (it == "a") ("1 4 0 0 0 1 0 0 0 1 0 0 0 1 b.dat\n".repeat(4000)).byteInputStream() else line.repeat(1000).byteInputStream() }
         assertTrue("$asked", asked < 200) // 1 MB each time
     }
+
+    @Test fun reads_numbers_however_they_are_written() {
+        val m = mesh("a.dat" to "  3 4 1 -2.5 .5 1e2 -1.5E-1 +3 0.000001 -0 123456789.123456789\t\r\n3 4 1 2 3 4 5 6 7 8\n3 4 1 2 3 4 5 x 7 8 9\n34 1 2 3 4 5 6 7 8 9 9\n3 4 1 2 3 4 5 6 7 8 9")
+        assertEquals(1, m.size) // the first is too far away, the others lack a number
+        val n = mesh("a.dat" to "3 4 1 -2.5 .5 1e2 -1.5E-1 +3 0.000001 -0 12.3456789012345678\r\n")
+        org.junit.Assert.assertArrayEquals(floatArrayOf(1f, -2.5f, .5f, 100f, -.15f, 3f, .000001f, -0f, 12.345679f), n.xyz, 0f)
+    }
 }

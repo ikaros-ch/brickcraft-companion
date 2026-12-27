@@ -48,8 +48,8 @@ One file, `*.bcpack.json`, both ways. Spec: [docs/exchange-format.md](docs/excha
 
 ## Build, test, release
 ```
-./gradlew assembleDebug testDebugUnitTest      # JDK 17 (JAVA_HOME); Android Studio's JBR 25 breaks Gradle 8.10
-gh release create vX.Y.Z app/build/outputs/apk/debug/app-debug.apk --target main
+./gradlew assembleRelease testDebugUnitTest      # JDK 17 (JAVA_HOME); Android Studio's JBR 25 breaks Gradle 8.10
+gh release create vX.Y.Z app/build/outputs/apk/release/app-release.apk --target main   # release build since 0.6.1, signed with the debug key
 ```
 Bump `versionCode`/`versionName` in `app/build.gradle.kts` first. Debug-signed only; no release keystore yet. The update check offers the first `.apk` asset of the latest release, so keep attaching it.
 Unit tests run one JVM per test class (`forkEvery = 1`, about a minute for the suite): Robolectric + Compose leaked state between classes (after a Collection screen test, the palette list in the next class stopped showing rows that arrived later; not seen on a phone). Compose screen tests wait with `settle {}` (`ui/ComposeSettle.kt`), not `MainDispatcherRule`.
@@ -72,6 +72,8 @@ Emulator note: `adb push` from Git Bash needs `MSYS_NO_PATHCONV=1` for `/sdcard`
 - Measured with the Dec 2026 data: 65k parts, 46k sets+minifigs; 16.6 MB download, 66 MB database (64 MB before the colour table).
 - Schema 2 (`CATALOG_SCHEMA_VERSION`, stored as SQLite `user_version`): `colors.rgb` and `part_colors(part_num, color_id, sets)` = distinct sets per part and colour (spares not counted). After updating from 0.3.x the app rebuilds the database from the kept `downloads/` by itself (no network; ~1 min on the A55) and searches use the old copy meanwhile. If the downloads are gone it keeps the old copy and Settings shows a red "tap Update to get colour suggestions"; colour chips then come from the API (key) or the 25 common colours.
 - On devices (2026-12-18): OPPO CPH2697 (Android 16) download <4 s, build ~1-2 min, move to Android/data worked; Samsung Galaxy A55 SM-A556B (Android 16) build ~3 min, offline search of 3001 / 75192 with no key set returns the right part and the Falcon's parts.
+- ONNX Runtime for Android sends usage data to Microsoft through a provider that starts with the app. The manifest removes it and `NoReportingTest` checks that; look again when updating the library.
+- To try the app on an x86 emulator, set `abiFilters` to `x86_64` for that build: ONNX Runtime's ARM library crashed under the emulator's ARM translation.
 - Releases v0.3.0+ are signed with the debug key of the build PC. The OPPO had 0.2.0 signed with another key: its data was backed up with `run-as` (`C:\Users\Ikaros\brickcraft-companion-phone-backup-2026-12-18`), the app reinstalled, and the data restored.
 - Download/build runs in the app process (no WorkManager): if Android kills the app mid-way the user taps Download again (partial files are cleaned up).
 - Set parts exclude minifig parts, like the API default.

@@ -22,7 +22,7 @@ fun interface Embedder { fun embed(images: FloatArray, n: Int): Features }
 
 /** [model] is the ONNX file; [areas] the mean of all areas and the [SMALL] directions that say most about them. */
 class OnnxEmbedder(model: ByteArray, areas: ByteArray, threads: Int = 0) : Embedder {
-    private val env = OrtEnvironment.getEnvironment()
+    private val env = OrtEnvironment.getEnvironment().apply { setTelemetry(false) } // see also AndroidManifest.xml
     private val session = env.createSession(model, OrtSession.SessionOptions().apply { if (threads > 0) setIntraOpNumThreads(threads) })
     private val basis = FloatArray(WHOLE * (SMALL + 1)).also { ByteBuffer.wrap(areas).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(it) }
 

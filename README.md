@@ -13,7 +13,7 @@ sdk.dir=C:/Users/<you>/AppData/Local/Android/Sdk
 REBRICKABLE_KEY=<free key from rebrickable.com>
 ```
 
-Build: `./gradlew assembleDebug` with JDK 17 (`JAVA_HOME`); Android Studio's bundled JBR is Java 25, which Gradle 8.10 cannot run on.
+Build: `./gradlew assembleRelease` (or `assembleDebug`, which is much slower on a phone) with JDK 17 (`JAVA_HOME`); Android Studio's bundled JBR is Java 25, which Gradle 8.10 cannot run on.
 
 ## Using it
 

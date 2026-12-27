@@ -20,12 +20,15 @@ android {
         applicationId = "app.brickcraft.companion"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.6.0"
+        versionCode = 10
+        versionName = "0.6.1"
         // Phones only: the library for the image model is big, and comes once for every kind of processor.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         buildConfigField("String", "REBRICKABLE_KEY", "\"${local.getProperty("REBRICKABLE_KEY", "")}\"")
     }
+
+    // What is published. A debug build runs several times slower on a phone. Same key as the debug builds up to 0.6.0, so that it installs over them.
+    buildTypes { release { signingConfig = signingConfigs.getByName("debug") } }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
