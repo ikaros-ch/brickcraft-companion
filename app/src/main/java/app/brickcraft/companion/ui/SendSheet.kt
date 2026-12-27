@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -33,7 +32,7 @@ import java.io.File
 import java.io.IOException
 
 private val saver = listSaver<SendFile?, Any>(
-    save = { f -> if (f == null) emptyList() else listOf(f.path, ArrayList(f.palettes), ArrayList(f.parts), f.together) },
+    save = { f -> if (f == null) emptyList() else listOf(f.path, ArrayList(f.palettes), ArrayList(f.needs), f.together) },
     restore = { l -> @Suppress("UNCHECKED_CAST") if (l.isEmpty()) null else SendFile(l[0] as String, l[1] as List<String>, l[2] as List<String>, l[3] as Boolean) },
 )
 
@@ -51,13 +50,11 @@ fun rememberSend(app: App): (suspend (Sender) -> SendFile) -> Unit {
         }
     }
     file?.let { f ->
-        val bundles by app.recogniser.store.bundles.collectAsState()
-        val from = bundles.orEmpty().filter { b -> val ids = b.parts.mapTo(HashSet()) { it.id.lowercase() }; f.parts.any { it.lowercase() in ids } }.map { it.name }
         BcSheet("Send to PC", onDismiss = { file = null }, subtitle = File(f.path).name) {
             val done = close
             if (f.together) Text("It has all your palettes" + if (f.palettes.size > 1) ": ${f.palettes.joinToString()}." else ".")
             Text("Open it on the PC with BrickCraft 5.4.0 or later. What you sent is then in the list above the parts. After a change, send it again to bring the PC up to date.", color = Bc.Dim)
-            if (from.isNotEmpty()) Text("Some parts are from ${from.joinToString(" and ")}. Install that on the PC too.", color = Bc.Dim)
+            if (f.needs.isNotEmpty()) Text("Some parts are from ${f.needs.joinToString(" and ")}. Install that on the PC too.", color = Bc.Dim)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { save.launch(File(f.path).name) }, Modifier.weight(1f).heightIn(min = 52.dp)) { Text("Save") }
                 Button(onClick = { if (share(context, f)) { app.sender.sent(f); done() } else toast(context, "No app here can share it. Use Save.") }, Modifier.weight(1f).heightIn(min = 52.dp)) { Text("Share") }

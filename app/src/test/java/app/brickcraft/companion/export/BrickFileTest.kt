@@ -34,7 +34,7 @@ class BrickFileTest {
 
     @Test fun parts_get_ldraws_number_and_the_same_ones_are_added_up() {
         // The collection has a line for every set a part came from.
-        openBundle(file(PaletteToSend("Kit", listOf(line("3003", qty = 2), line("3003", qty = 3), line("3003A", qty = 5), line("3003", "Blue")), true))).use { b ->
+        openBundle(file(PaletteToSend("Kit", listOf(line("3003", qty = 2), line("3003", qty = 3), line("3003A.DAT", qty = 5), line("3003", "Blue")), true))).use { b ->
             assertEquals(listOf(Triple("3003", 4, 10), Triple("3003", 1, 1)), b.palettes.single().parts.map { Triple(it.part, it.color, it.quantity) })
         }
     }

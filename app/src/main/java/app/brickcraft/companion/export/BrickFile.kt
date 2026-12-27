@@ -35,7 +35,7 @@ private fun paletteText(name: String, p: PaletteToSend, ldraw: Map<String, Strin
     class Tile(val name: String, var count: Int)
     val tiles = LinkedHashMap<Pair<String, Int?>, Tile>()
     p.parts.forEach { l ->
-        val num = oneLine(l.partNum).removeSuffix(".dat").lowercase()
+        val num = oneLine(l.partNum).lowercase().removeSuffix(".dat")
         tiles.getOrPut((ldraw[num] ?: num) to ldrawCodeOf(l.colorName)) { Tile(oneLine(l.name), 0) }.count += l.quantity
     }
     return buildString {

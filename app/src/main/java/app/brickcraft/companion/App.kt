@@ -41,7 +41,7 @@ class App : Application() {
     val repo by lazy {
         CollectionRepository(Room.databaseBuilder(this, AppDatabase::class.java, "collection.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().dao())
     }
-    val sender by lazy { app.brickcraft.companion.export.Sender(this, repo) }
+    val sender by lazy { app.brickcraft.companion.export.Sender(this, repo, { recogniser.store.bundles.value.orEmpty().flatMap { b -> b.parts.map { it.id to b.name } } }) }
     val brickognize by lazy { BrickognizeClient() }
     val rebrickable by lazy { RebrickableClient({ effectiveKey }) }
 

@@ -22,7 +22,7 @@ import java.io.File
 class SenderTest {
     private val app get() = ApplicationProvider.getApplicationContext<App>()
     private var time = 1_800_000_000_000L
-    private fun sender() = Sender(app, app.repo) { time += 1000; time }
+    private fun sender() = Sender(app, app.repo, { listOf("lamp" to "Lamps", "3001" to "Bricks") }) { time += 1000; time }
     private suspend fun add(palette: String, part: String) = app.repo.add(listOf(Dest.NewPalette(palette)), PartLine(part, "Part", "Red", 1, null))
     private suspend fun palette(name: String) = app.repo.palettes().first().first { it.name == name }
     private fun <T> read(f: SendFile, use: (BundleFile) -> T) = openBundle(File(f.path)).use(use)
@@ -57,5 +57,17 @@ class SenderTest {
     @Test fun the_list_of_ldraw_names_is_used() = runBlocking {
         val f = sender().collection("I", listOf(PartLine("3001a", "Brick", "Red", 1, null), PartLine("61332", "Pin", "Black", 1, null)))
         assertEquals(listOf("3001", "2780"), read(f) { b -> b.palettes.single().parts.map { it.part } })
+    }
+
+    @Test fun a_file_that_may_still_be_on_its_way_is_left_alone() = runBlocking {
+        add("Castle", "3001"); val a = sender().palette(palette("Castle")); val before = File(a.path).readBytes().toList()
+        add("Castle", "3002"); val b = sender().palette(palette("Castle"))
+        assertNotEquals(a.path, b.path); assertEquals(before, File(a.path).readBytes().toList())
+        time += 3 * 3_600_000; sender().palettes(); assertEquals(1, File(app.cacheDir, "send").listFiles()!!.size)
+    }
+
+    @Test fun it_says_which_bundles_the_pc_needs() = runBlocking {
+        add("Robots", "Lamp"); assertEquals(listOf("Lamps"), sender().palette(palette("Robots")).needs)
+        add("Castle", "3002"); assertEquals(emptyList<String>(), sender().palette(palette("Castle")).needs)
     }
 }

@@ -71,7 +71,7 @@ class PalettesScreenTest {
         compose.settle { compose.onAllNodesWithText("My palettes.brick").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("It has all your palettes: Castle, Ship.").assertExists()
         compose.onNodeWithText("Share").assertExists() // sharing itself needs real paths: FileProvider doesn't work in tests on Windows
-        openBundle(java.io.File(app.cacheDir, "send/My palettes.brick")).use { b -> assertEquals(listOf("Castle", "Ship"), b.palettes.map { it.name }) }
+        openBundle(java.io.File(app.cacheDir, "send").walk().first { it.name == "My palettes.brick" }).use { b -> assertEquals(listOf("Castle", "Ship"), b.palettes.map { it.name }) }
     }
 
     @Test fun one_palette_is_sent_from_its_page() {
