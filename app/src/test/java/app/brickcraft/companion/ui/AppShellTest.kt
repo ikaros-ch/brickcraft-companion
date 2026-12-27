@@ -1,5 +1,10 @@
 package app.brickcraft.companion.ui
 
+import androidx.compose.ui.test.onNodeWithContentDescription
+import app.brickcraft.companion.net.UpdateChecker
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.After
 import android.content.ActivityNotFoundException
 import android.content.ContextWrapper
 import android.content.Intent
@@ -39,7 +44,12 @@ class AppShellTest {
     @get:Rule val compose = createComposeRule()
     private val app get() = ApplicationProvider.getApplicationContext<App>()
 
-    @Before fun setUp() { app.setupDone = true }
+    private val github = MockWebServer()
+
+    @Before fun setUp() { app.setupDone = true; github.start(); app.updates = UpdateChecker(url = github.url("/latest").toString()) }
+    @After fun tearDown() = github.shutdown()
+
+    private fun newest(version: String) = github.enqueue(MockResponse().setBody("""{"tag_name":"v$version","html_url":"https://page","assets":[{"name":"app.apk","browser_download_url":"https://dl/app.apk"}]}"""))
 
     private fun show(fontScale: Float = 1f) = compose.setContent {
         CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) { BrickcraftTheme { AppShell(app) } }
@@ -94,5 +104,30 @@ class AppShellTest {
         compose.settle { !shown("Delete palette") }
         tab("Palettes").performClick()
         compose.settle { shown("Delete palette") }
+    }
+
+    @Test fun opening_the_app_tells_about_a_new_version_and_downloads_it() {
+        newest("99.1.0")
+        show()
+        compose.settle { shown("Version 99.1.0 is out") }
+        compose.onNodeWithText("Download").performClick()
+        assertEquals("https://dl/app.apk", shadowOf(app).nextStartedActivity.dataString)
+    }
+
+    @Test fun the_notice_can_be_closed() {
+        newest("99.1.0")
+        show()
+        compose.settle { shown("Version 99.1.0 is out") }
+        compose.onNodeWithContentDescription("Not now").performClick()
+        compose.settle { !shown("Version 99.1.0 is out") }
+    }
+
+    @Test fun without_a_newer_version_or_a_connection_nothing_is_said() {
+        newest("0.0.1")
+        show()
+        github.takeRequest(5, java.util.concurrent.TimeUnit.SECONDS)!!
+        repeat(10) { Thread.sleep(30); compose.waitForIdle(); org.robolectric.shadows.ShadowLooper.idleMainLooper() }
+        assertTrue(compose.onAllNodesWithText("is out", substring = true).fetchSemanticsNodes().isEmpty())
+        assertEquals(0, ShadowToast.shownToastCount())
     }
 }

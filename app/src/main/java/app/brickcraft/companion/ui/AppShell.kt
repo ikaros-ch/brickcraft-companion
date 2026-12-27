@@ -65,6 +65,7 @@ fun AppShell(app: App) {
             }
             return@Column
         }
+        UpdateNotice(app)
         // Each tab keeps its place (scrolling, an open palette) while another one is shown.
         val places = rememberSaveableStateHolder()
         val shift = with(LocalDensity.current) { 44.dp.roundToPx() }

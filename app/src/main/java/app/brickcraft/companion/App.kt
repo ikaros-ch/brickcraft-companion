@@ -1,5 +1,9 @@
 package app.brickcraft.companion
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import app.brickcraft.companion.net.UpdateResult
+import app.brickcraft.companion.net.UpdateChecker
+import android.os.SystemClock
 import app.brickcraft.companion.data.PartSort
 import app.brickcraft.companion.data.CollectionView
 import android.app.Application
@@ -38,6 +42,23 @@ class App : Application() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val resolver by lazy { ImageResolver(lookup, repo, isLocal = { catalog.ready }) }
     fun requestImage(partNum: String) { scope.launch { resolver.resolve(partNum) } }
+
+    var updates = UpdateChecker()
+    private var updateAsked = 0L
+    /** A newer version of the app, until the user closes the notice about it. */
+    val update = MutableStateFlow<UpdateResult.Available?>(null)
+
+    /** Asks GitHub for a newer version, at most once an hour. Says nothing without a connection: nobody asked. */
+    suspend fun lookForUpdate() {
+        val now = SystemClock.elapsedRealtime()
+        if (updateAsked != 0L && now - updateAsked < 3_600_000) return
+        updateAsked = now
+        when (val r = updates.check(BuildConfig.VERSION_NAME)) {
+            is UpdateResult.Available -> update.value = r
+            is UpdateResult.Failed -> updateAsked = 0L // next time the app is opened
+            is UpdateResult.UpToDate -> {}
+        }
+    }
 
     /** The user's own Rebrickable key (Settings); the key built in at compile time is only a fallback. */
     var rebrickableKey: String
