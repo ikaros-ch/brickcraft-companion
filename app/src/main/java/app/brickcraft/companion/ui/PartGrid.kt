@@ -101,7 +101,7 @@ fun SectionedPartGrid(
                     if (showQty) Text("${p.quantity}x", Modifier.align(Alignment.TopEnd), style = MaterialTheme.typography.labelMedium, color = Bc.Text)
                     if (on) Text(
                         "✓", Modifier.align(Alignment.TopStart).size(20.dp).background(Bc.Accent, CircleShape).padding(top = 1.dp),
-                        color = Color.White, style = MaterialTheme.typography.labelMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        color = Bc.OnAccent, style = MaterialTheme.typography.labelMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
                 }
             }

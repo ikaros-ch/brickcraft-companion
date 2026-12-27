@@ -131,7 +131,7 @@ fun CatalogStatus(state: CatalogState) {
             Hint("Keep the app open until it is done. You can use the other tabs meanwhile.")
         }
         is CatalogState.Failed -> {
-            Text(state.message, color = Bc.Red)
+            Text(state.message, color = Bc.Error)
             state.previous?.let { Text("Still using the previous copy:", color = Bc.Dim); ReadyText(it) }
         }
     }
@@ -143,7 +143,7 @@ private fun ReadyText(s: CatalogState.Ready) {
     val date = if (s.builtAt > 0) DateFormat.getMediumDateFormat(ctx).format(Date(s.builtAt)) else "?"
     Text("Ready: ${"%,d".format(s.parts)} parts, ${"%,d".format(s.sets)} sets and minifigs.")
     Hint("Downloaded $date. Uses ${sizeText(s.dbBytes + s.downloadBytes)} (database ${sizeText(s.dbBytes)}, downloaded files ${sizeText(s.downloadBytes)}). Tap Update for newer parts.")
-    if (!s.upToDate) Text("Made by an older version of the app: tap Update to get colour suggestions.", color = Bc.Red, style = MaterialTheme.typography.labelSmall)
+    if (!s.upToDate) Text("Made by an older version of the app: tap Update to get colour suggestions.", color = Bc.Error, style = MaterialTheme.typography.labelSmall)
 }
 
 /** "64 MB", "1.5 GB", "339 GB". */
@@ -215,7 +215,7 @@ fun UpdateCheck(current: String, checker: UpdateChecker = remember { UpdateCheck
     when (val r = result) {
         is UpdateResult.UpToDate -> Hint("You have the latest version (${r.version}).")
         is UpdateResult.Available -> Hint("Version ${r.version} is out. Download it, then open the file to install it over this one; your collection stays.")
-        is UpdateResult.Failed -> Text(r.message, color = Bc.Red, style = MaterialTheme.typography.labelSmall)
+        is UpdateResult.Failed -> Text(r.message, color = Bc.Error, style = MaterialTheme.typography.labelSmall)
         null -> {}
     }
 }
