@@ -10,7 +10,7 @@ import java.security.MessageDigest
 /** Changes when the model or the drawings change: what was learned before is then learned again. */
 const val LEARNED_WITH = 1
 /** The model's numbers for a whole picture are small; this spreads them over a byte. */
-private const val SPREAD = 400f
+internal const val SPREAD = 400f
 
 /** Names what is learned about a part after its 3D file, so a new version of a bundle only has its changed parts learned again. */
 fun partKey(dat: InputStream): String {

@@ -1,5 +1,7 @@
 package app.brickcraft.companion.ui
 
+import app.brickcraft.companion.recog.BundleMatch
+import kotlinx.coroutines.async
 import kotlinx.coroutines.ensureActive
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -18,12 +20,20 @@ sealed interface ScanState {
     /** The photo is taken and waits for the user to crop it. */
     data class Crop(val jpeg: ByteArray) : ScanState
     data object Loading : ScanState
-    data class Results(val matches: List<Match>, val kind: ScanKind) : ScanState
+    /** [bundle] are parts of installed bundles: found on the phone, so also when [offline], and with no score to compare with the others'. */
+    data class Results(val matches: List<Match>, val kind: ScanKind, val bundle: List<BundleMatch> = emptyList(), val offline: Boolean = false) : ScanState
     data object NoMatch : ScanState
     data object NoConnection : ScanState
 }
 
-class ScanViewModel(private val client: BrickognizeClient) : ViewModel() {
+class ScanViewModel(
+    private val client: BrickognizeClient,
+    private val findInBundles: suspend (ByteArray) -> List<BundleMatch> = { emptyList() },
+    private val confirm: suspend (BundleMatch) -> Unit = {},
+) : ViewModel() {
+    /** The user added [m] from the photo: it is remembered as a picture of that part. */
+    fun onRight(m: BundleMatch) { viewModelScope.launch { confirm(m) } }
+
     private val _state = MutableStateFlow<ScanState>(ScanState.Idle)
     val state: StateFlow<ScanState> = _state.asStateFlow()
     private val _kind = MutableStateFlow(ScanKind.PART)
@@ -59,10 +69,12 @@ class ScanViewModel(private val client: BrickognizeClient) : ViewModel() {
         job?.cancel()
         _state.value = ScanState.Loading
         job = viewModelScope.launch {
-            val result = try {
-                client.identify(jpeg, kind).let { if (it.isEmpty()) ScanState.NoMatch else ScanState.Results(it, kind) }
-            } catch (e: NoConnectionException) {
-                ScanState.NoConnection
+            val mine = async { if (kind == ScanKind.PART) findInBundles(jpeg) else emptyList() }
+            val lego = try { client.identify(jpeg, kind) } catch (e: NoConnectionException) { null }
+            val bundle = mine.await()
+            val result = when {
+                lego.isNullOrEmpty() && bundle.isEmpty() -> if (lego == null) ScanState.NoConnection else ScanState.NoMatch
+                else -> ScanState.Results(lego.orEmpty(), kind, bundle, offline = lego == null)
             }
             ensureActive() // cancelled meanwhile: the screen is already about something else
             _state.value = result

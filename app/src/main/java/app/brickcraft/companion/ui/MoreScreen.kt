@@ -18,14 +18,19 @@ import app.brickcraft.companion.R
 
 const val SITE = "https://ikaros-ch.github.io/brickcraft/"
 
-/** What isn't a tab of its own: BrickCraft's pages on the web, and the settings ([settings] is true while they are open). */
+enum class MorePage { Bundles, Settings }
+
+/** What isn't a tab of its own: BrickCraft's pages on the web, the bundles and the settings; [page] is the one that is open. */
 @Composable
-fun MoreScreen(app: App, settings: Boolean, onSettings: (Boolean) -> Unit) {
-    if (settings) {
-        BackHandler { onSettings(false) }
-        Column(Modifier.fillMaxSize()) {
-            ScreenTitle("Settings", onBack = { onSettings(false) })
-            SettingsScreen(app)
+fun MoreScreen(app: App, page: MorePage?, onPage: (MorePage?) -> Unit) {
+    if (page != null) {
+        BackHandler { onPage(null) }
+        when (page) {
+            MorePage.Bundles -> BundlesScreen(app, onBack = { onPage(null) })
+            MorePage.Settings -> Column(Modifier.fillMaxSize()) {
+                ScreenTitle("Settings", onBack = { onPage(null) })
+                SettingsScreen(app)
+            }
         }
         return
     }
@@ -38,7 +43,8 @@ fun MoreScreen(app: App, settings: Boolean, onSettings: (Boolean) -> Unit) {
             ActionRow(R.drawable.ic_cube, "3D viewer", "Open a model and build it step by step", R.drawable.ic_open) { openUrl(context, SITE + "viewer.html") }
             ActionRow(R.drawable.ic_shapes, "Stud.io parts", "2,466 parts only Stud.io has", R.drawable.ic_open) { openUrl(context, SITE + "studio-parts.html") }
             Text("This app", Modifier.padding(top = 20.dp, bottom = 8.dp), style = MaterialTheme.typography.titleMedium)
-            ActionRow(R.drawable.ic_tune, "Settings", "Parts database, key and updates") { onSettings(true) }
+            ActionRow(R.drawable.ic_bundle, "Bundles", "Add parts made by others") { onPage(MorePage.Bundles) }
+            ActionRow(R.drawable.ic_tune, "Settings", "Parts database, key and updates") { onPage(MorePage.Settings) }
         }
     }
 }

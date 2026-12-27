@@ -1,5 +1,10 @@
 package app.brickcraft.companion.ui
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.clickable
+import app.brickcraft.companion.bundle.searchParts
+import app.brickcraft.companion.bundle.InstalledPart
+import app.brickcraft.companion.bundle.InstalledBundle
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
@@ -44,7 +49,10 @@ import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 
 @Composable
-fun SearchScreen(vm: SearchViewModel, repo: CollectionRepository, onOpenSettings: () -> Unit = {}) {
+fun SearchScreen(
+    vm: SearchViewModel, repo: CollectionRepository, onOpenSettings: () -> Unit = {},
+    bundles: List<InstalledBundle> = emptyList(), picture: (InstalledPart) -> String? = { null },
+) {
     val state by vm.state.collectAsState()
     val palettes by repo.palettes().collectAsState(emptyList())
     val scope = rememberCoroutineScope()
@@ -53,12 +61,15 @@ fun SearchScreen(vm: SearchViewModel, repo: CollectionRepository, onOpenSettings
     var adding by remember { mutableStateOf<PartInfo?>(null) }
 
     val keyboard = LocalSoftwareKeyboardController.current
-    fun find() { if (query.isNotBlank()) { keyboard?.hide(); vm.search(query) } } // the results need the room
+    var asked by rememberSaveable { mutableStateOf("") }
+    var addingBundle by remember { mutableStateOf<InstalledPart?>(null) }
+    val hits = remember(asked, bundles) { searchParts(bundles, asked) }
+    fun find() { if (query.isNotBlank()) { keyboard?.hide(); asked = query; vm.search(query) } } // the results need the room
     Column(Modifier.fillMaxSize()) {
         ScreenTitle("Find a part or set")
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedTextField(
-                query, { query = it }, label = { Text("Part number (3001) or set number (75192)") }, singleLine = true,
+                query, { query = it }, label = { Text(if (bundles.isEmpty()) "Part number (3001) or set number (75192)" else "Part or set number, or a bundle part's name") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { find() }),
                 colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Bc.Raised, unfocusedContainerColor = Bc.Raised, unfocusedBorderColor = Color.Transparent),
@@ -68,7 +79,7 @@ fun SearchScreen(vm: SearchViewModel, repo: CollectionRepository, onOpenSettings
             when (val s = state) {
                 SearchState.Idle -> {}
                 SearchState.Loading -> { Text("Searching..."); LinearProgressIndicator(Modifier.fillMaxWidth(), trackColor = Bc.Raised) }
-                SearchState.NotFound -> Text("Nothing found for \"${query.trim()}\".")
+                SearchState.NotFound -> if (hits.isEmpty()) Text("Nothing found for \"${asked.trim()}\".")
                 is SearchState.NoKey -> {
                     Text(s.message)
                     OutlinedButton(onClick = onOpenSettings) { Text("Open Settings") }
@@ -88,6 +99,20 @@ fun SearchScreen(vm: SearchViewModel, repo: CollectionRepository, onOpenSettings
                     items(s.parts) { p -> Card { ItemRow("${p.quantity} x ${p.name}", "${p.partNum}, ${p.colorName}", p.imageUrl) } }
                 }
             }
+            if (hits.isNotEmpty() && state !is SearchState.Set) {
+                Text("From your bundles", style = MaterialTheme.typography.titleMedium)
+                LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(hits) { (b, p) ->
+                        Box(Modifier.fillMaxWidth().clip(Bc.Corner).background(Bc.Tile).clickable { addingBundle = p }.padding(10.dp)) { ItemRow(p.name, "${p.id}, ${b.name}", picture(p)) }
+                    }
+                }
+            }
+        }
+    }
+    addingBundle?.let { p ->
+        AddDialog(palettes, p.name, fixedColor = "", onDismiss = { addingBundle = null }) { dests, color, qty ->
+            addingBundle = null
+            scope.launch { repo.add(dests, PartLine(p.id, p.name, color, qty, picture(p))); toast(context, "Added ${p.name}") }
         }
     }
     adding?.let { part ->

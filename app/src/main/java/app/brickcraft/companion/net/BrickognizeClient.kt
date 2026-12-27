@@ -48,6 +48,8 @@ class BrickognizeClient(
             }
         } catch (e: IOException) {
             throw NoConnectionException(e)
+        } catch (e: IllegalArgumentException) {
+            throw NoConnectionException(e) // not an answer of the service, e.g. the login page of a public Wi-Fi
         }
     }
 }

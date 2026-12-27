@@ -1,5 +1,9 @@
 package app.brickcraft.companion.ui
 
+import app.brickcraft.companion.data.Dest
+import app.brickcraft.companion.data.ldrawColors
+import app.brickcraft.companion.bundle.InstalledPalette
+import app.brickcraft.companion.bundle.InstalledBundle
 import app.brickcraft.companion.R
 import androidx.compose.ui.Alignment
 import androidx.compose.material3.ripple
@@ -72,7 +76,11 @@ fun PalettesScreen(app: App) {
     }
 
     val current = palettes.firstOrNull { it.id == open }
+    val installed by app.recogniser.store.bundles.collectAsState()
+    var openBundle by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val inBundle = installed.orEmpty().flatMap { b -> b.palettes.map { b to it } }.firstOrNull { (b, p) -> "${b.id}/${p.name}" == openBundle }
     when {
+        inBundle != null -> BundlePalette(app, inBundle.first, inBundle.second, palettes) { openBundle = null }
         open == CUSTOM -> {
             BackHandler { open = null }
             val lines = custom.map { PartLine(Exchange.fromFile(it.file), it.name, "", 1, it.icon) }
@@ -115,6 +123,10 @@ fun PalettesScreen(app: App) {
                             if (chosen.isEmpty()) open = p.id else chosen = if (on) chosen - p.id else chosen + p.id
                         }
                     }
+                    installed.orEmpty().forEach { b ->
+                        if (b.palettes.isNotEmpty()) item(key = "bundle/${b.id}") { Text("From ${b.name}", Modifier.padding(top = 8.dp), style = androidx.compose.material3.MaterialTheme.typography.titleMedium) }
+                        items(b.palettes, key = { "bundle/${b.id}/${it.name}" }) { p -> PaletteRow(p.name, plural(p.parts.size, "part"), false, Modifier.animateItem()) { if (chosen.isEmpty()) openBundle = "${b.id}/${p.name}" } }
+                    }
                     item(key = "hint") {
                         Text(
                             if (palettes.isEmpty()) "Palettes are named groups of parts. Make one, then fill it from your collection or from photos." else "Long press palettes to select several.",
@@ -135,6 +147,37 @@ fun PalettesScreen(app: App) {
         }
     }
     if (naming) NameSheet("New palette", "Name", confirm = "Create", onDismiss = { naming = false }) { naming = false; scope.launch { open = repo.createPalette(it) } }
+}
+
+/** A palette that came with a bundle: to look at, take single parts from, or copy as a whole. */
+@Composable
+private fun BundlePalette(app: App, bundle: InstalledBundle, palette: InstalledPalette, palettes: List<PaletteSummary>, onBack: () -> Unit) {
+    BackHandler(onBack = onBack)
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var adding by remember { mutableStateOf<PartLine?>(null) }
+    var copying by remember { mutableStateOf(false) }
+    val lines = remember(bundle, palette) {
+        val own = bundle.parts.associateBy { it.id.lowercase() }
+        palette.parts.map { p -> PartLine(p.part, p.name, p.color?.takeIf { it != 16 }?.let { ldrawColors[it]?.name }.orEmpty(), p.quantity ?: 1, own[p.part.lowercase()]?.let(app.recogniser::picture)) }.distinctBy { it.key() }
+    }
+    Column(Modifier.fillMaxSize()) {
+        ScreenTitle(palette.name, "From ${bundle.name}", onBack)
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            PartGrid(lines, showQty = false, Modifier.fillMaxSize(), bottomRoom = FloatingRoom) { adding = it }
+            FloatingAction("Copy to my palettes", R.drawable.ic_add, visible = true, enabled = true) { copying = true }
+        }
+    }
+    if (copying) NameSheet("Copy ${plural(lines.size, "part")}", "Palette name", initial = palette.name, hint = "A palette with this name that you already have gets the parts too.", confirm = "Copy", onDismiss = { copying = false }) { name ->
+        copying = false
+        scope.launch { app.repo.addAll(listOf(Dest.NewPalette(name)), lines); toast(context, "Copied to $name") }
+    }
+    adding?.let { p ->
+        AddDialog(palettes, p.name, initialColor = p.colorName, onDismiss = { adding = null }) { dests, color, qty ->
+            adding = null
+            scope.launch { app.repo.add(dests, p.copy(colorName = color, quantity = qty)); toast(context, "Added ${p.name}") }
+        }
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)

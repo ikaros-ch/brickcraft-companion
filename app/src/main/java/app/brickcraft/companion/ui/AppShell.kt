@@ -1,5 +1,7 @@
 package app.brickcraft.companion.ui
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.layout.ime
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
@@ -47,11 +49,13 @@ import app.brickcraft.companion.R
 @Composable
 fun AppShell(app: App) {
     var tab by rememberSaveable { mutableStateOf(Tab.Scan) }
-    var settings by rememberSaveable { mutableStateOf(false) }
+    var page by rememberSaveable { mutableStateOf<MorePage?>(null) }
     var setup by rememberSaveable { mutableStateOf(app.needsSetup) }
-    val scan: ScanViewModel = viewModel(factory = viewModelFactory { initializer { ScanViewModel(app.brickognize) } })
+    val scan: ScanViewModel = viewModel(factory = viewModelFactory { initializer { ScanViewModel(app.brickognize, app::findInBundles, app.recogniser::confirm) } })
     val search: SearchViewModel = viewModel(factory = viewModelFactory { initializer { SearchViewModel(app.lookup) } })
-    fun openSettings() { settings = true; tab = Tab.More }
+    val bundles by app.recogniser.store.bundles.collectAsState()
+    LaunchedEffect(Unit) { app.learnBundles() }
+    fun openSettings() { page = MorePage.Settings; tab = Tab.More }
 
     // The system bars are hidden, so their insets are 0; the cutout still needs room, and the keyboard pushes content up.
     Column(
@@ -81,10 +85,10 @@ fun AppShell(app: App) {
                     if (t != Tab.Scan) Logo()
                     when (t) {
                         Tab.Scan -> ScanScreen(scan, app.repo, app.lookup, onSearchByNumber = { tab = Tab.Search })
-                        Tab.Search -> SearchScreen(search, app.repo, onOpenSettings = ::openSettings)
+                        Tab.Search -> SearchScreen(search, app.repo, onOpenSettings = ::openSettings, bundles = bundles.orEmpty(), picture = app.recogniser::picture)
                         Tab.Collection -> CollectionScreen(app)
                         Tab.Palettes -> PalettesScreen(app)
-                        Tab.More -> MoreScreen(app, settings) { settings = it }
+                        Tab.More -> MoreScreen(app, page) { page = it }
                     }
                 }
             }
@@ -93,7 +97,7 @@ fun AppShell(app: App) {
         val ime = WindowInsets.ime
         val density = LocalDensity.current
         val typing by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
-        if (!typing) BrickNavBar(tab) { if (it == Tab.More && tab == Tab.More) settings = false; tab = it }
+        if (!typing) BrickNavBar(tab) { if (it == Tab.More && tab == Tab.More) page = null; tab = it }
     }
 }
 

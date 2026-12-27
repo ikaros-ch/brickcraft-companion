@@ -1,5 +1,6 @@
 package app.brickcraft.companion.ui
 
+import app.brickcraft.companion.recog.BundleMatch
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import androidx.compose.ui.semantics.semantics
@@ -88,6 +89,7 @@ fun ScanScreen(vm: ScanViewModel, repo: CollectionRepository, rebrickable: LegoS
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var picked by remember { mutableStateOf<Match?>(null) }
+    var pickedBundle by remember { mutableStateOf<BundleMatch?>(null) }
 
     val kinds = @Composable {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
@@ -126,17 +128,37 @@ fun ScanScreen(vm: ScanViewModel, repo: CollectionRepository, rebrickable: LegoS
         is ScanState.Results -> Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Tap the right match:", style = MaterialTheme.typography.headlineSmall)
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                itemsIndexed(s.matches.take(5)) { i, m ->
-                    val source = remember { MutableInteractionSource() }
-                    Box(Modifier.entrance(i).pressScale(source).clip(Bc.Corner).background(Bc.Tile).clickable(source, ripple()) { picked = m }.padding(10.dp)) {
-                        ItemRow(m.name, "${m.id}, ${(m.score * 100).roundToInt()}%", m.imageUrl)
-                    }
+                // With bundles there are two groups. The camera always finds the bundle parts that look most like the photo, so
+                // they only come first when LEGO isn't sure either.
+                val lego = s.matches.take(5)
+                val bundleFirst = (lego.firstOrNull()?.score ?: 0.0) < LEGO_SURE
+                fun bundle(from: Int) {
+                    if (s.bundle.isEmpty()) return
+                    item { Group("From your bundles") }
+                    itemsIndexed(s.bundle) { i, m -> MatchRow(from + i, m.part.name, "${m.part.id}, ${m.bundle.name}", m.imageUrl) { pickedBundle = m } }
                 }
+                if (bundleFirst) bundle(0)
+                if (s.bundle.isNotEmpty()) item { Group("LEGO") }
+                if (s.offline) item { Text("No connection, so LEGO parts weren't looked up.", color = Bc.Dim); OutlinedButton(onClick = vm::retry) { Text("Retry") } }
+                else if (lego.isEmpty()) item { Text("No LEGO part recognised.", color = Bc.Dim) }
+                itemsIndexed(lego) { i, m -> MatchRow(i + if (bundleFirst) s.bundle.size else 0, m.name, "${m.id}, ${(m.score * 100).roundToInt()}%", m.imageUrl) { picked = m } }
+                if (!bundleFirst) bundle(lego.size)
             }
             OutlinedButton(onClick = vm::clear, Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Retake") }
         }
     }
 
+    pickedBundle?.let { m ->
+        AddDialog(palettes, m.part.name, fixedColor = "", onDismiss = { pickedBundle = null }) { dests, c, qty ->
+            pickedBundle = null
+            vm.onRight(m)
+            vm.clear()
+            scope.launch {
+                repo.add(dests, PartLine(m.part.id, m.part.name, c, qty, m.imageUrl))
+                toast(context, "Added ${m.part.name}")
+            }
+        }
+    }
     val results = state as? ScanState.Results
     picked?.let { m ->
         val k = results?.kind ?: kind
@@ -159,6 +181,18 @@ fun ScanScreen(vm: ScanViewModel, repo: CollectionRepository, rebrickable: LegoS
             }
         }
     }
+}
+
+/** From this score on a LEGO match is most likely right. */
+private const val LEGO_SURE = 0.7
+
+@Composable
+private fun Group(title: String) = Text(title, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium)
+
+@Composable
+private fun MatchRow(index: Int, name: String, about: String, imageUrl: String?, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    Box(Modifier.entrance(index).pressScale(source).clip(Bc.Corner).background(Bc.Tile).clickable(source, ripple(), onClick = onClick).padding(10.dp)) { ItemRow(name, about, imageUrl) }
 }
 
 /** The photo with a line about it and what can be done now. */

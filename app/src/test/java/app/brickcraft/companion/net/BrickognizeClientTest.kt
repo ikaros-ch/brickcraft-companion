@@ -68,4 +68,9 @@ class BrickognizeClientTest {
             // expected: a failed service is shown as "No connection", not a crash
         }
     }
+
+    @Test fun identify_throws_NoConnection_when_the_answer_is_something_else() = runTest {
+        server.enqueue(MockResponse().setBody("<html>Log in to the Wi-Fi</html>")); server.enqueue(MockResponse())
+        repeat(2) { try { client.identify(byteArrayOf(1), ScanKind.PART); fail("expected NoConnectionException") } catch (e: NoConnectionException) { } }
+    }
 }

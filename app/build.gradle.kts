@@ -20,8 +20,8 @@ android {
         applicationId = "app.brickcraft.companion"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.5.0"
+        versionCode = 9
+        versionName = "0.6.0"
         // Phones only: the library for the image model is big, and comes once for every kind of processor.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         buildConfigField("String", "REBRICKABLE_KEY", "\"${local.getProperty("REBRICKABLE_KEY", "")}\"")
@@ -75,5 +75,5 @@ dependencies {
 tasks.withType<Test>().configureEach {
     forkEvery = 1
     // The tests that make training pictures and the app's ready-made data run only when these are set (training/README.md).
-    listOf("BRICK", "DRAW_TO", "LEARN_TO", "PHOTOS").forEach { inputs.property(it, System.getenv(it) ?: "") }
+    listOf("BRICK", "DRAW_TO", "LEARN_TO", "PHOTOS", "RECOG").forEach { inputs.property(it, System.getenv(it) ?: "") }
 }

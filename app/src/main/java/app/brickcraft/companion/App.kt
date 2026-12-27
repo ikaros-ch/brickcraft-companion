@@ -1,5 +1,16 @@
 package app.brickcraft.companion
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import app.brickcraft.companion.bundle.BundleDownloads
+import app.brickcraft.companion.bundle.BundleManager
+import app.brickcraft.companion.bundle.BundleStore
+import app.brickcraft.companion.recog.BundleMatch
+import app.brickcraft.companion.recog.BundleRecogniser
+import app.brickcraft.companion.recog.Known
+import app.brickcraft.companion.recog.OnnxEmbedder
+import app.brickcraft.companion.recog.Photo
+import app.brickcraft.companion.recog.SIDE
 import kotlinx.coroutines.flow.MutableStateFlow
 import app.brickcraft.companion.net.UpdateResult
 import app.brickcraft.companion.net.UpdateChecker
@@ -42,6 +53,24 @@ class App : Application() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val resolver by lazy { ImageResolver(lookup, repo, isLocal = { catalog.ready }) }
     fun requestImage(partNum: String) { scope.launch { resolver.resolve(partNum) } }
+
+    /** Not in the backup of the phone: a bundle would take all the room the collection needs there, and what was scanned stays here. */
+    private val bundleDir by lazy { java.io.File(noBackupFilesDir, "bundles") }
+    val recogniser by lazy {
+        BundleRecogniser(
+            BundleStore(bundleDir), java.io.File(noBackupFilesDir, "recog"), shipped = { assets.open("recog/known.bin").use(Known::readAll) },
+            savePicture = { p, f -> f.outputStream().use { Bitmap.createBitmap(p.argb, SIDE, SIDE, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) } },
+        ) { OnnxEmbedder(assets.open("recog/model.onnx").use { it.readBytes() }, assets.open("recog/areas.bin").use { it.readBytes() }) }
+    }
+    val bundles by lazy { BundleManager(recogniser.store, BundleDownloads(), cacheDir, scope) { learnBundles() } }
+
+    /** Draws and learns what is new in the bundles; goes on where it was when the app was closed meanwhile. */
+    fun learnBundles() { scope.launch { recogniser.work() } }
+
+    /** The installed bundles' parts that look like the photo. */
+    suspend fun findInBundles(jpeg: ByteArray): List<BundleMatch> = recogniser.find {
+        BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)?.let { b -> Photo(IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }, b.width, b.height) }
+    }
 
     var updates = UpdateChecker()
     private var updateAsked = 0L

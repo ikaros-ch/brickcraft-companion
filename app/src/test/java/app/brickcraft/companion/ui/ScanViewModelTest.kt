@@ -1,5 +1,8 @@
 package app.brickcraft.companion.ui
 
+import app.brickcraft.companion.bundle.InstalledBundle
+import app.brickcraft.companion.bundle.InstalledPart
+import app.brickcraft.companion.recog.BundleMatch
 import app.brickcraft.companion.net.BrickognizeClient
 import app.brickcraft.companion.net.Match
 import app.brickcraft.companion.net.ScanKind
@@ -72,5 +75,24 @@ class ScanViewModelTest {
         assertEquals(sample, v.sample)
         v.clear()
         assertEquals(null, v.sample)
+    }
+
+    private val lamp = BundleMatch(InstalledBundle("b", "Lamps", "1", "", "", "", "", emptyList(), emptyList()), InstalledPart("lamp", "Lamp", "k"), null, FloatArray(0))
+    private fun vm(found: List<BundleMatch>) = ScanViewModel(BrickognizeClient(server.url("/").toString().trimEnd('/')), { found })
+
+    @Test fun bundle_parts_come_with_the_lego_matches() {
+        server.enqueue(MockResponse().setBody(oneItem))
+        val r = vm(listOf(lamp)).also { it.onCropped(byteArrayOf(1), "Red") }.result() as ScanState.Results
+        assertEquals(listOf(lamp), r.bundle); assertEquals("3001", r.matches.single().id); assertEquals(false, r.offline)
+    }
+
+    @Test fun without_internet_bundle_parts_are_still_found() {
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
+        assertEquals(ScanState.Results(emptyList(), ScanKind.PART, listOf(lamp), offline = true), vm(listOf(lamp)).also { it.onCropped(byteArrayOf(1), "Red") }.result())
+    }
+
+    @Test fun bundles_are_only_asked_about_parts() {
+        server.enqueue(MockResponse().setBody("""{"items":[]}"""))
+        assertEquals(ScanState.NoMatch, vm(listOf(lamp)).also { it.setKind(ScanKind.SET); it.onCropped(byteArrayOf(1), "Red") }.result())
     }
 }

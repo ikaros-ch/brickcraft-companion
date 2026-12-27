@@ -1,5 +1,8 @@
 package app.brickcraft.companion.ui
 
+import app.brickcraft.companion.bundle.InstalledBundle
+import app.brickcraft.companion.bundle.InstalledPart
+import app.brickcraft.companion.recog.BundleMatch
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertTrue
@@ -167,5 +170,31 @@ class ScanScreenTest {
         hold.countDown()
         repeat(20) { Thread.sleep(50); ShadowLooper.idleMainLooper() } // the old request fails now
         assertTrue("${vm.state.value}", vm.state.value is ScanState.Crop)
+    }
+
+    private val lamp = BundleMatch(InstalledBundle("b", "Robot lamps", "1", "", "", "", "", emptyList(), emptyList()), InstalledPart("lamp", "Desk lamp", "k"), null, FloatArray(0))
+    private fun top(text: String) = compose.onNodeWithText(text).getUnclippedBoundsInRoot().top
+
+    @Test fun a_bundle_part_can_be_added_and_is_remembered() {
+        var right: BundleMatch? = null
+        val vm = ScanViewModel(BrickognizeClient(server.url("/").toString().trimEnd('/')), { listOf(lamp) }, { right = it })
+        compose.setContent { ScanScreen(vm, repo, lookup, onSearchByNumber = {}) }
+        vm.onCropped(byteArrayOf(1), "Red"); settle { vm.state.value is ScanState.Results }
+        compose.waitForIdle()
+        assertTrue(top("LEGO") < top("From your bundles")) // LEGO is sure here: 90%
+        compose.onNodeWithText("lamp, Robot lamps").performClick()
+        compose.onNodeWithText("Add").tap()
+        backToCamera(vm)
+        settle { runBlocking { repo.collection().first() }.isNotEmpty() }
+        assertEquals("lamp", runBlocking { repo.collection().first() }.single().partNum); assertEquals(lamp, right)
+    }
+
+    @Test fun bundle_parts_come_first_without_a_sure_lego_match() {
+        server.dispatcher = object : Dispatcher() { override fun dispatch(request: RecordedRequest) = MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.DISCONNECT_AT_START) }
+        val vm = ScanViewModel(BrickognizeClient(server.url("/").toString().trimEnd('/')), { listOf(lamp) })
+        compose.setContent { ScanScreen(vm, repo, lookup, onSearchByNumber = {}) }
+        vm.onCropped(byteArrayOf(1), "Red"); settle { vm.state.value is ScanState.Results }
+        compose.waitForIdle()
+        assertTrue(top("From your bundles") < top("LEGO")); compose.onNodeWithText("No connection, so LEGO parts weren't looked up.").assertExists(); compose.onNodeWithText("Retry").assertExists()
     }
 }

@@ -4,3 +4,6 @@ build/
 .superpowers/
 *.iml
 .idea/
+photos/
+training/work/
+__pycache__/

@@ -17,7 +17,8 @@ import java.util.concurrent.ConcurrentHashMap
 
 class RecogniseTest {
     companion object {
-        val assets = File("src/main/assets/recog")
+        /** What the app comes with; RECOG names another folder, to try a new model before it goes into the app. */
+        val assets = File(System.getenv("RECOG")?.takeIf { it.isNotEmpty() } ?: "src/main/assets/recog")
         fun model(threads: Int = 4) = OnnxEmbedder(File(assets, "model.onnx").readBytes(), File(assets, "areas.bin").readBytes(), threads)
         /** A block, longer or shorter, with something of another colour on it. */
         fun block(length: Int, color: Int, top: Int) = buildString {
