@@ -15,7 +15,7 @@ import java.util.zip.ZipFile
 class BrickFileTest {
     @get:Rule val tmp = TemporaryFolder()
     private fun line(num: String, color: String = "Red", qty: Int = 1, name: String = "Part $num") = PartLine(num, name, color, qty, null)
-    private fun file(vararg p: PaletteToSend) = tmp.newFile().also { f -> f.outputStream().use { writeBrick(it, "companion-0a1b2c3d-all", "My palettes", "2026.12.27.183005", p.toList(), mapOf("3003a" to "3003")) } }
+    private fun file(vararg p: PaletteToSend) = tmp.newFile().also { f -> f.outputStream().use { writeBrick(it, "companion-0a1b2c3d-all", "My palettes", "2026.12.27.183005", p.toList(), LdrawNames(mapOf("3003a" to "3003", "wheel1" to "2994+6578"), setOf("3001")), own = setOf("3001pb1")) } }
 
     @Test fun what_is_written_can_be_read_back() {
         openBundle(file(PaletteToSend("Kit", listOf(line("3001", "Red", 4, "Brick 2 x 4"), line("lamp", "")), counts = true), PaletteToSend("Other", listOf(line("3002", "Blue", 7)), counts = false))).use { b ->
@@ -36,6 +36,12 @@ class BrickFileTest {
         // The collection has a line for every set a part came from.
         openBundle(file(PaletteToSend("Kit", listOf(line("3003", qty = 2), line("3003", qty = 3), line("3003A.DAT", qty = 5), line("3003", "Blue")), true))).use { b ->
             assertEquals(listOf(Triple("3003", 4, 10), Triple("3003", 1, 1)), b.palettes.single().parts.map { Triple(it.part, it.color, it.quantity) })
+        }
+    }
+
+    @Test fun pieces_are_counted_with_the_same_parts_and_own_parts_keep_their_names() {
+        openBundle(file(PaletteToSend("Kit", listOf(line("6578", "Black", 1), line("wheel1", "Red", 4, "Wheel with Black Tire"), line("3001pb1"), line("3001pb2")), true))).use { b ->
+            assertEquals(listOf(Triple("6578", 0, 5), Triple("2994", 4, 4), Triple("3001pb1", 4, 1), Triple("3001", 4, 1)), b.palettes.single().parts.map { Triple(it.part, it.color, it.quantity) })
         }
     }
 

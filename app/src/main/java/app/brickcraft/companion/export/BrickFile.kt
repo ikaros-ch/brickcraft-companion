@@ -15,8 +15,8 @@ class PaletteToSend(val name: String, val parts: List<PartLine>, val counts: Boo
 private const val NEEDS = "5.4.0"
 private const val MAX_NAME = 140
 
-/** Writes a `.brick` bundle with [palettes], as in BrickCraft's docs/bundles.md. [ldraw]: LDraw's name for parts Rebrickable numbers differently. */
-fun writeBrick(out: OutputStream, id: String, name: String, version: String, palettes: List<PaletteToSend>, ldraw: Map<String, String>) = ZipOutputStream(out).use { z ->
+/** Writes a `.brick` bundle with [palettes], as in BrickCraft's docs/bundles.md. [own]: parts of bundles and the person's own, in small letters: their names are right as they are. */
+fun writeBrick(out: OutputStream, id: String, name: String, version: String, palettes: List<PaletteToSend>, ldraw: LdrawNames, own: Set<String> = emptySet()) = ZipOutputStream(out).use { z ->
     fun add(file: String, text: String) { z.putNextEntry(ZipEntry(file)); z.write(text.toByteArray()); z.closeEntry() }
     add("bundle.json", buildJsonObject {
         put("format", 1); put("id", id); put("name", oneLine(name).ifEmpty { "Palettes" }); put("version", version)
@@ -26,17 +26,19 @@ fun writeBrick(out: OutputStream, id: String, name: String, version: String, pal
     palettes.filter { it.parts.isNotEmpty() }.forEach { p -> // BrickCraft refuses a palette without parts
         val base = safeFileName(p.name)
         val file = generateSequence(1) { it + 1 }.map { if (it == 1) base else "$base $it" }.first { taken.add(it.lowercase()) }
-        add("palettes/$file", paletteText(file, p, ldraw))
+        add("palettes/$file", paletteText(file, p, ldraw, own))
     }
 }
 
 /** Studio's palette format: the name, how many parts, -1, then of each part its file, name, colour and count. */
-private fun paletteText(name: String, p: PaletteToSend, ldraw: Map<String, String>): String {
+private fun paletteText(name: String, p: PaletteToSend, ldraw: LdrawNames, own: Set<String>): String {
     class Tile(val name: String, var count: Int)
     val tiles = LinkedHashMap<Pair<String, Int?>, Tile>()
     p.parts.forEach { l ->
         val num = oneLine(l.partNum).lowercase().removeSuffix(".dat")
-        tiles.getOrPut((ldraw[num] ?: num) to ldrawCodeOf(l.colorName)) { Tile(oneLine(l.name), 0) }.count += l.quantity
+        (if (num in own) listOf(LdrawPart(num)) else ldraw.partsFor(num, oneLine(l.name))).forEach { x ->
+            tiles.getOrPut(x.file to (x.color ?: ldrawCodeOf(l.colorName))) { Tile(x.name ?: oneLine(l.name), 0) }.count += l.quantity
+        }
     }
     return buildString {
         append("~*$name\n${tiles.size}\n-1\n")

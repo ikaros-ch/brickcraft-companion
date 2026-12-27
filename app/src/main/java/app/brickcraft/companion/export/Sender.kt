@@ -29,6 +29,7 @@ class Sender(
     private val bundleParts: () -> List<Pair<String, String>>, private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val prefs = context.getSharedPreferences("send", Context.MODE_PRIVATE)
+    private val ldraw by lazy { LdrawNames.load(context) }
     /** Keeps the bundles of two phones apart. */
     private val phone: String get() = prefs.getString("phone", null) ?: UUID.randomUUID().toString().take(8).also { prefs.edit().putString("phone", it).apply() }
 
@@ -50,12 +51,13 @@ class Sender(
         dir.listFiles().orEmpty().filter { time - (it.name.toLongOrNull() ?: 0) > 2 * 3_600_000 }.forEach { it.deleteRecursively() }
         val own = File(dir, "$time").apply { mkdirs() }
         val version = SimpleDateFormat("yyyy.M.d.HHmmss", Locale.ROOT).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(time))
-        val ldraw = context.assets.open("ldraw-names.txt").bufferedReader().useLines { l -> l.filter { ' ' in it }.associate { it.substringBefore(' ') to it.substringAfter(' ') } }
+        val fromBundles = bundleParts(); val asIs = fromBundles.mapTo(HashSet()) { it.first.lowercase() }
+        repo.customParts().first().mapTo(asIs) { it.file.lowercase().removeSuffix(".dat") }
         val file = File(own, safeFileName(name) + ".brick")
-        file.outputStream().buffered().use { writeBrick(it, "companion-$phone-$what", name, version, palettes, ldraw) }
+        file.outputStream().buffered().use { writeBrick(it, "companion-$phone-$what", name, version, palettes, ldraw, asIs) }
         val full = palettes.filter { it.parts.isNotEmpty() }
         val parts = full.flatMapTo(HashSet()) { p -> p.parts.map { it.partNum.lowercase() } }
-        SendFile(file.absolutePath, full.map { it.name }, bundleParts().filter { it.first.lowercase() in parts }.map { it.second }.distinct(), together)
+        SendFile(file.absolutePath, full.map { it.name }, fromBundles.filter { it.first.lowercase() in parts }.map { it.second }.distinct(), together)
     }
 
     private fun hash(s: String) = MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).take(4).joinToString("") { "%02x".format(it) }

@@ -55,8 +55,8 @@ class SenderTest {
     }
 
     @Test fun the_list_of_ldraw_names_is_used() = runBlocking {
-        val f = sender().collection("I", listOf(PartLine("3001a", "Brick", "Red", 1, null), PartLine("61332", "Pin", "Black", 1, null)))
-        assertEquals(listOf("3001", "2780"), read(f) { b -> b.palettes.single().parts.map { it.part } })
+        val f = sender().collection("I", listOf(PartLine("3001a", "Brick", "Red", 1, null), PartLine("6538c", "Axle Connector", "Black", 1, null)))
+        assertEquals(listOf("3001", "59443"), read(f) { b -> b.palettes.single().parts.map { it.part } })
     }
 
     @Test fun a_file_that_may_still_be_on_its_way_is_left_alone() = runBlocking {
