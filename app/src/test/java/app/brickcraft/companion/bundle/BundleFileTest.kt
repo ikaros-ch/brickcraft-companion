@@ -23,7 +23,7 @@ class BundleFileTest {
 
     @Test fun reads_info_parts_and_palettes() {
         val f = brick(
-            "bundle.json" to "\uFEFF$json", "parts/lamp.dat" to lamp, "parts/plain.dat" to "0 Plain Block\n", "parts/s/piece.dat" to "0 Piece\n",
+            "bundle.json" to "\uFEFF$json", "parts/lamp.dat" to lamp, "parts/plain.dat" to "0 FILE plain.dat\r\n0 Plain Block\r\n0 Name: plain.dat\r\n", "parts/s/piece.dat" to "0 Piece\n",
             "part-extras.txt" to "# note\nname lamp = Desk Lamp\nconn lamp = Rj11 0 0 0 0 0 1\n", "palettes/Lamp kit" to "~*Lamp kit\n0\n-1\n0 3001.dat\n1 Brick 2 x 4\n2 4\n4 10\n0 lamp.dat\n1 Lamp\n",
             "connectivity/lamp.conn" to "x", "setup.exe" to "x",
         )

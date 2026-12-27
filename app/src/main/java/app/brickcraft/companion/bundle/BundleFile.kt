@@ -37,7 +37,8 @@ class BundleFile internal constructor(private val zip: ZipFile, private val file
         val english = if ("part-extras.txt" in files) readNames(text("part-extras.txt")) else emptyMap()
         parts = files.keys.filter { it.startsWith("parts/") && it.count { c -> c == '/' } == 1 }.map { n ->
             val id = n.removePrefix("parts/").dropLast(4)
-            val own = open(n).bufferedReader().use { it.readLine() }.orEmpty().removePrefix("\uFEFF").trim().removePrefix("0").trim()
+            val own = open(n).bufferedReader().use { r -> generateSequence { r.readLine() }.take(2).toList() }
+                .map { it.removePrefix("\uFEFF").trim().removePrefix("0").trim() }.firstOrNull { !it.startsWith("FILE ") }.orEmpty()
             BundlePart(id, english[id.lowercase()] ?: english[own.lowercase()] ?: own.ifBlank { id })
         }.sortedBy { it.id }
         palettes = files.keys.filter { it.startsWith("palettes/") }.map { n ->
