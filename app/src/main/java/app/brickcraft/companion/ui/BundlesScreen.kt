@@ -60,7 +60,7 @@ fun BundlesScreen(app: App, onBack: () -> Unit) {
                     Text(i.progress?.let { "Downloading ${i.name}, ${(it * 100).roundToInt()}%" } ?: "Getting ${i.name} ready\u2026")
                     val p = i.progress
                     if (p != null) LinearProgressIndicator({ p }, Modifier.fillMaxWidth(), trackColor = Bc.Raised) else LinearProgressIndicator(Modifier.fillMaxWidth(), trackColor = Bc.Raised)
-                    OutlinedButton(onClick = m::cancel) { Text("Cancel") }
+                    if (!i.ready) OutlinedButton(onClick = m::cancel) { Text("Cancel") }
                 }
             }
             val mine = installed.orEmpty()

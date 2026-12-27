@@ -5,6 +5,7 @@ import app.brickcraft.companion.net.isNewer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -13,8 +14,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 
-/** What is being installed; [progress] 0..1 while it downloads, null when that isn't known. */
-data class Installing(val name: String, val progress: Float?)
+/** What is being installed; [progress] 0..1 while it downloads, null when that isn't known; [ready]: it is here and being put in place, too late to cancel. */
+data class Installing(val name: String, val progress: Float?, val ready: Boolean = false)
 
 sealed interface Listed {
     data object Loading : Listed
@@ -55,7 +56,7 @@ class BundleManager(
         download(url, it)
     }
     /** [copy] writes the chosen file where it is told. */
-    fun installFile(copy: (File) -> Unit) = run("the bundle") { f -> try { copy(f) } catch (e: IOException) { throw BadBundleException("the file can't be read") }; "" }
+    fun installFile(copy: (File) -> Unit) = run("the bundle") { f -> try { copy(f) } catch (e: IOException) { throw BadBundleException("the file can't be read, or there is no room for it") } catch (e: SecurityException) { throw BadBundleException("the file can't be read") }; "" }
 
     fun cancel() { job?.cancel() }
 
@@ -69,11 +70,13 @@ class BundleManager(
             val f = File(tmp, "bundle.download")
             try {
                 val source = withContext(Dispatchers.IO) { get(f) }
-                _installing.value = _installing.value?.copy(progress = null)
-                val b = store.install(f, source)
-                _newer.value -= b.id
-                message.value = "Installed ${b.name} ${b.version}"
-                changed()
+                _installing.value = _installing.value?.copy(progress = null, ready = true)
+                withContext(NonCancellable) {
+                    val b = store.install(f, source)
+                    _newer.value -= b.id
+                    message.value = "Installed ${b.name} ${b.version}"
+                    changed()
+                }
             } catch (e: BadBundleException) { message.value = "Can't install: ${e.message}" } catch (e: NoConnectionException) { message.value = "No connection" } finally { f.delete(); _installing.value = null }
         }
     }

@@ -45,7 +45,7 @@ class RecogniseTest {
         val k = learn(mesh(block(40, 4, 14)), PartPainter(), model())!!
         val bytes = ByteArrayOutputStream().also { Known.writeAll(mapOf("k" to k), it) }.toByteArray()
         val r = Known.readAll(ByteArrayInputStream(bytes)).getValue("k")
-        assertArrayEquals(k.areas, r.areas); assertArrayEquals(k.from, r.from); assertArrayEquals(k.whole, r.whole, 0f)
+        assertArrayEquals(k.areas, r.areas); assertArrayEquals(k.from, r.from); assertArrayEquals(k.whole, r.whole)
         assertThrows(IOException::class.java) { Known.readAll(ByteArrayInputStream(bytes.copyOf(bytes.size - 5))) }
         assertThrows(IOException::class.java) { Known.read(DataInputStream(ByteArrayInputStream(byteArrayOf(99, 0, 0)))) }
     }

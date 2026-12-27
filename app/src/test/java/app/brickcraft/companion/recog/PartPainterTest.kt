@@ -66,4 +66,12 @@ class PartPainterTest {
             println("drawn ${b.parts.size} parts in ${(System.nanoTime() - t) / 1_000_000} ms")
         }
     }
+
+    @Test(timeout = 20_000) fun a_part_made_to_keep_the_phone_busy_is_cut_short() {
+        val huge = "4 4 -10 0 -10 10 0 -10 10 0 10 -10 0 10\n".repeat(200_000)
+        val m = mesh("a.dat" to huge); val p = PartPainter(); views.take(6).forEach { p.paint(m, it) }
+        val line = "0 " + "x".repeat(1000) + "\n"; var asked = 0
+        readMesh("a") { asked++; if (it == "a") ("1 4 0 0 0 1 0 0 0 1 0 0 0 1 b.dat\n".repeat(4000)).byteInputStream() else line.repeat(1000).byteInputStream() }
+        assertTrue("$asked", asked < 200) // 1 MB each time
+    }
 }

@@ -12,13 +12,16 @@ const val CLEAR = 1 shl 24
 private const val PLAIN = 0x9BA3A8
 private const val MAX_TRIANGLES = 1_500_000
 private const val MAX_DEPTH = 12
-private const val MAX_FILES = 20_000
+private const val MAX_FILES = 5_000
+/** Characters read for one part, all its files together; the biggest real ones have 8 million. */
+private const val MAX_READ = 60_000_000L
 
 /**
  * Reads an LDraw file and the files it is made of. [open] gives a file by its name ("lamp.dat", "s/lamp.dat"), or null:
- * a part made of LDraw's own pieces, which bundles leave out, is drawn without them. Lines that make no sense are skipped.
+ * a part made of LDraw's own pieces, which bundles leave out, is drawn without them. Lines that make no sense are skipped, and so is what is over the limits. [goOn] stops it by throwing.
  */
-fun readMesh(name: String, open: (String) -> InputStream?): Mesh {
+fun readMesh(name: String, goOn: () -> Unit = {}, open: (String) -> InputStream?): Mesh {
+    var left = MAX_READ; var lines = 0
     var xyz = FloatArray(9 * 4096); var rgb = IntArray(4096); var n = 0; var files = 0
     fun add(m: FloatArray?, p: FloatArray, a: Int, b: Int, c: Int, color: Int) {
         if (n == MAX_TRIANGLES) return
@@ -36,8 +39,11 @@ fun readMesh(name: String, open: (String) -> InputStream?): Mesh {
         if (depth > MAX_DEPTH || ++files > MAX_FILES || n == MAX_TRIANGLES) return
         val s = open(file) ?: return
         val p = FloatArray(12)
-        s.bufferedReader().useLines { lines ->
-            for (line in lines) {
+        s.bufferedReader().use { r ->
+            while (true) {
+                val line = r.shortLine { left -= it } ?: break
+                if (left < 0) return
+                if (++lines and 1023 == 0) goOn()
                 val l = line.trimStart()
                 if (l.length < 2 || l[0] !in "134" || !l[1].isWhitespace()) continue
                 val t = StringTokenizer(l); val kind = t.nextToken()
@@ -56,6 +62,18 @@ fun readMesh(name: String, open: (String) -> InputStream?): Mesh {
     }
     read(name, null, PLAIN, 0)
     return Mesh(xyz.copyOf(n * 9), rgb.copyOf(n))
+}
+
+/** The next line, of which only the first 1000 characters are kept; [read] is told how many there were. */
+private fun java.io.BufferedReader.shortLine(read: (Int) -> Unit): String? {
+    val b = StringBuilder(80); var n = 0
+    while (true) {
+        val c = read(); if (c < 0) { if (n == 0) return null; break }
+        n++; if (c == 10) break
+        if (b.length < 1000) b.append(c.toChar())
+        if (n == 1 shl 20) break // the rest counts as another line, so that the limit is noticed
+    }
+    read(n); return b.toString()
 }
 
 /** Place inside a place: a line of type 1 gives x y z, then the rows of its matrix. */

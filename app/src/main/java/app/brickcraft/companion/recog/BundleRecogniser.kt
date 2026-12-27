@@ -35,26 +35,35 @@ data class Learning(val bundle: String, val done: Int, val total: Int)
  */
 class BundleRecogniser(
     val store: BundleStore, private val dir: File,
-    private val shipped: () -> Map<String, Known>, private val savePicture: (Picture, File) -> Unit, private val makeEmbedder: () -> Embedder,
+    private val shipped: () -> Map<String, Known>, private val savePicture: (Picture, File) -> Unit, private val keep: Int = 300, private val makeEmbedder: () -> Embedder,
 ) {
     private val pictures = File(dir, "pictures"); private val learned = File(dir, "known"); private val seen = File(dir, "seen")
+    /** The first [keep] parts stay in memory whole (about 40 MB); of the others only what the shortlist is made from. */
     private val known = ConcurrentHashMap<String, Known>()
+    private val outlines = ConcurrentHashMap<String, ByteArray>()
+    /** Went wrong since the app was opened, e.g. for lack of memory; tried again next time. */
+    private val failed = ConcurrentHashMap.newKeySet<String>()
     private val shippedKnown by lazy { try { shipped() } catch (e: IOException) { emptyMap() } }
     private val embedder: Embedder? by lazy { try { makeEmbedder() } catch (e: Throwable) { null } } // also a library that doesn't load
     private val working = Mutex()
     private val _learning = MutableStateFlow<Learning?>(null)
     val learning: StateFlow<Learning?> = _learning.asStateFlow()
 
-    /** The part's picture, drawn from its 3D model; null while there is none yet. */
-    fun picture(part: InstalledPart): String? = File(pictures, "${part.key}.png").takeIf { it.exists() }?.let { "file://${it.absolutePath}" }
+    /** Where the part's picture is, drawn from its 3D model, or will be soon. */
+    fun picture(part: InstalledPart): String = "file://${File(pictures, "${part.key}.png").absolutePath}"
 
     private fun file(key: String) = File(learned, "$key.bin")
     /** Remembers that there is nothing to see in a part, so it isn't tried at each start. */
-    private fun nothing(key: String) = File(learned, "$key.none")
+    private fun nothing(key: String) = File(learned, "$key.$LEARNED_WITH.none")
 
     private fun knownOf(key: String): Known? = known[key] ?: shippedKnown[key] ?: file(key).takeIf { it.exists() }?.let { f ->
-        try { DataInputStream(f.inputStream().buffered(1 shl 16)).use(Known::read).also { known[key] = it } } catch (e: IOException) { f.delete(); null }
+        try { DataInputStream(f.inputStream().buffered(1 shl 16)).use(Known::read).also { remember(key, it) } } catch (e: IOException) { f.delete(); null }
     }
+    private fun remember(key: String, k: Known) { if (known.size < keep) known[key] = k else outlines[key] = k.whole }
+    private fun outlineOf(key: String): ByteArray? = outlines[key] ?: knownOf(key)?.whole
+    /** Without reading it all. */
+    private fun isKnown(key: String) = known.containsKey(key) || outlines.containsKey(key) || shippedKnown.containsKey(key) ||
+        file(key).let { f -> f.exists() && try { f.inputStream().use { it.read() } == LEARNED_WITH } catch (e: IOException) { false } }
 
     /**
      * Draws the pictures of all installed parts and learns those that aren't known yet, until none is left. Can be cancelled at
@@ -70,18 +79,18 @@ class BundleRecogniser(
                     if (pic == null) mark(p.key) else { pictures.mkdirs(); whole(File(pictures, "${p.key}.png")) { savePicture(pic, it) } }
                 } }
                 bundles.forEach { b ->
-                    fun left() = b.parts.filter { knownOf(it.key) == null && !nothing(it.key).exists() }
+                    fun left() = b.parts.filter { !isKnown(it.key) && !nothing(it.key).exists() && it.key !in failed }
                     val parts = left(); if (parts.isEmpty()) return@forEach
                     val e = embedder ?: return@withLock
                     var done = b.parts.size - parts.size; _learning.value = Learning(b.id, done, b.parts.size)
                     each(b, parts) { p, mesh ->
                         val job = currentCoroutineContext()
                         val k = learn(mesh, painter, e) { job.ensureActive() }
-                        if (k == null) mark(p.key) else { learned.mkdirs(); whole(file(p.key)) { f -> DataOutputStream(f.outputStream().buffered()).use(k::write) }; known[p.key] = k }
+                        if (k == null) mark(p.key) else { learned.mkdirs(); whole(file(p.key)) { f -> DataOutputStream(f.outputStream().buffered()).use(k::write) }; remember(p.key, k) }
                         _learning.value = Learning(b.id, ++done, b.parts.size)
                     }
                 }
-            } finally { _learning.value = null }
+            } catch (e: OutOfMemoryError) { /* the next start goes on */ } catch (e: IOException) { } finally { _learning.value = null }
         }
     }
 
@@ -94,10 +103,10 @@ class BundleRecogniser(
                 parts.forEach { p ->
                     currentCoroutineContext().ensureActive()
                     if (store.bundles.value.orEmpty().none { it.id == b.id && it.version == b.version }) return
-                    val own = "parts/${p.id}.dat"
+                    val own = "parts/${p.id}.dat"; val job = currentCoroutineContext()
                     try {
-                        use(p, readMesh(own) { n -> (if (n == own) own else files["parts/$n"] ?: files["p/$n"])?.let(z::open) })
-                    } catch (e: OutOfMemoryError) { mark(p.key) }
+                        use(p, readMesh(own, { job.ensureActive() }) { n -> (if (n == own) own else files["parts/$n"] ?: files["p/$n"])?.let(z::open) })
+                    } catch (e: CancellationException) { throw e } catch (e: Exception) { failed += p.key } catch (e: OutOfMemoryError) { failed += p.key }
                 }
             }
         } catch (e: CancellationException) { throw e } catch (e: Exception) { /* removed meanwhile, no room, or damaged: the next start tries again */ }
@@ -111,7 +120,7 @@ class BundleRecogniser(
     private fun tidy() {
         val bundles = store.bundles.value ?: return; val keys = bundles.flatMap { b -> b.parts.map { it.key } }.toSet()
         learned.listFiles().orEmpty().filter { it.name.substringBefore('.') !in keys || it.name.endsWith(".tmp") }.forEach { it.delete() }
-        known.keys.retainAll(keys)
+        known.keys.retainAll(keys); outlines.keys.retainAll(keys)
         seen.listFiles().orEmpty().filter { f -> bundles.none { it.id == f.name } }.forEach { it.deleteRecursively() }
     }
 
@@ -119,7 +128,7 @@ class BundleRecogniser(
     suspend fun find(photo: () -> Photo?): List<BundleMatch> = withContext(Dispatchers.Default) {
         try {
             store.load()
-            val all = store.bundles.value.orEmpty().flatMap { b -> b.parts.mapNotNull { p -> knownOf(p.key)?.let { Candidate(b to p, it, confirmed(b, p)) } } }
+            val all = store.bundles.value.orEmpty().flatMap { b -> b.parts.mapNotNull { p -> outlineOf(p.key)?.let { Candidate(b to p, it, confirmed(b, p)) { knownOf(p.key) } } } }
             if (all.isEmpty()) return@withContext emptyList()
             val e = embedder ?: return@withContext emptyList()
             val s = look(photo() ?: return@withContext emptyList(), e)

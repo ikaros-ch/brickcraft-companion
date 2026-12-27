@@ -6,8 +6,10 @@ class Seen internal constructor(internal val f: Features) {
     val memory: FloatArray get() = f.whole.copyOf(WHOLE)
 }
 
-/** A part that can be found: [known] from its 3D model, and photos of it that the user confirmed. */
-class Candidate<T>(val part: T, val known: Known, val photos: List<FloatArray> = emptyList())
+/** A part that can be found: from its 3D model, [whole] as in [Known], and photos of it that the user confirmed. [known] is asked for the most similar ones only. */
+class Candidate<T>(val part: T, val whole: ByteArray, val photos: List<FloatArray>, val known: () -> Known?) {
+    constructor(part: T, known: Known, photos: List<FloatArray> = emptyList()) : this(part, known.whole, photos, { known })
+}
 
 fun look(photo: Photo, embedder: Embedder) = Seen(embedder.embed(turns(prepare(photo)), 4))
 
@@ -22,14 +24,23 @@ private const val AREAS_WEIGH = 2f
 fun <T> find(seen: Seen, among: List<Candidate<T>>, count: Int = 5): List<T> {
     class Row(val c: Candidate<T>, val sim: FloatArray, var score: Float)
     val rows = among.map { c ->
-        val sim = FloatArray(VIEWS * 4) { dot(c.known.whole, it / 4 * WHOLE, seen.f.whole, it % 4 * WHOLE) }
+        val sim = FloatArray(VIEWS * 4) { 0f }
+        for (v in 0 until VIEWS) compare(c.whole, v, seen.f.whole, sim)
         val all = sim + FloatArray(c.photos.size * 4) { dot(c.photos[it / 4], 0, seen.f.whole, it % 4 * WHOLE) }
         all.sort(); Row(c, sim, all.takeLast(5).average().toFloat())
     }.sortedByDescending { it.score }.take(maxOf(SHORTLIST, count))
     rows.forEach { r ->
-        r.score += AREAS_WEIGH * r.sim.indices.sortedByDescending { r.sim[it] }.take(BEST_VIEWS).maxOf { areasFound(r.c.known, it / 4, seen.f.areas, it % 4) }
+        val known = r.c.known() ?: return@forEach
+        r.score += AREAS_WEIGH * r.sim.indices.sortedByDescending { r.sim[it] }.take(BEST_VIEWS).maxOf { areasFound(known, it / 4, seen.f.areas, it % 4) }
     }
     return rows.sortedByDescending { it.score }.take(count).map { it.c.part }
+}
+
+/** View [v] of a part against the photo's four turns. */
+private fun compare(whole: ByteArray, v: Int, photo: FloatArray, sim: FloatArray) {
+    var l = 0f; for (k in 0 until WHOLE) { val b = whole[v * WHOLE + k].toFloat(); l += b * b }
+    l = kotlin.math.sqrt(l) + 1e-6f
+    for (t in 0..3) { var s = 0f; for (k in 0 until WHOLE) s += whole[v * WHOLE + k] * photo[t * WHOLE + k]; sim[v * 4 + t] = s / l }
 }
 
 private fun dot(a: FloatArray, i: Int, b: FloatArray, j: Int): Float { var s = 0f; for (k in 0 until WHOLE) s += a[i + k] * b[j + k]; return s }

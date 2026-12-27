@@ -82,7 +82,7 @@ class App : Application() {
         val now = SystemClock.elapsedRealtime()
         if (updateAsked != 0L && now - updateAsked < 3_600_000) return
         updateAsked = now
-        when (val r = updates.check(BuildConfig.VERSION_NAME)) {
+        when (val r = try { updates.check(BuildConfig.VERSION_NAME) } catch (e: kotlinx.coroutines.CancellationException) { updateAsked = 0L; throw e }) {
             is UpdateResult.Available -> update.value = r
             is UpdateResult.Failed -> updateAsked = 0L // next time the app is opened
             is UpdateResult.UpToDate -> {}

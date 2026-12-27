@@ -42,7 +42,9 @@ class BundleStore(private val dir: File) {
             val place = File(dir, left.name.dropLast(4))
             if (left.name.endsWith(".old") && !place.exists()) left.renameTo(place) else left.deleteRecursively()
         }
-        return dir.listFiles().orEmpty().filter { File(it, "bundle.brick").exists() }.mapNotNull { f ->
+        // Without its list or its .brick it is what a removal that was cut off left behind.
+        dir.listFiles().orEmpty().filter { !File(it, "bundle.brick").exists() || !File(it, "bundle.json").exists() }.forEach { it.deleteRecursively() }
+        return dir.listFiles().orEmpty().mapNotNull { f ->
             try { json.decodeFromString<InstalledBundle>(File(f, "bundle.json").readText()) } catch (e: IOException) { null } catch (e: IllegalArgumentException) { null }
         }.sortedBy { it.name.lowercase() }
     }
@@ -56,7 +58,7 @@ class BundleStore(private val dir: File) {
             val b = openBundle(file).use { b ->
                 InstalledBundle(
                     b.info.id, b.info.name, b.info.version, b.info.author, b.info.about, b.info.page, source,
-                    try { b.parts.map { p -> InstalledPart(p.id, p.name, b.open("parts/${p.id}.dat").use(::partKey)) } } catch (e: IOException) { throw BadBundleException("it is damaged") },
+                    try { b.parts.map { p -> InstalledPart(p.id, p.name, b.open("parts/${p.id}.dat").use { partKey(it) { b.piecesKey } }) } } catch (e: IOException) { throw BadBundleException("it is damaged") },
                     b.palettes.map { p -> InstalledPalette(p.name, p.parts.map { InstalledPalettePart(it.part, it.name, it.color, it.quantity) }) },
                 )
             }

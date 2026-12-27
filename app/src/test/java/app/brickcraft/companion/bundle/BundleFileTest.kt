@@ -81,4 +81,12 @@ class BundleFileTest {
         val md = "# Bundles\n| Bundle | What | Get it |\n|---|---|---|\n| [Robot **lamps**](https://github.com/me/lamps) | 3 lamps | [Download](https://github.com/me/lamps/releases/latest/download/lamps.brick) |\n| [Other](https://x.y) | no file | - |\n"
         assertEquals(listOf(ListedBundle("lamps", "Robot lamps", "3 lamps", "https://github.com/me/lamps/releases/latest/download/lamps.brick")), readBundleList(md))
     }
+
+    @Test fun a_small_zip_with_huge_text_is_refused() {
+        val big = tmp.newFile("big.brick"); val zeros = ByteArray(1 shl 20) { '0'.code.toByte() }
+        fun write(name: String) = ZipOutputStream(big.outputStream()).use { z -> z.putNextEntry(ZipEntry("bundle.json")); z.write(json.toByteArray()); z.closeEntry(); z.putNextEntry(ZipEntry(name)); repeat(40) { z.write(zeros) }; z.closeEntry() }
+        write("part-extras.txt"); assertTrue("too long" in refused(big))
+        write("palettes/Kit"); assertTrue("too long" in refused(big))
+        write("parts/a.dat"); openBundle(big).use { assertTrue(it.parts.single().name.length <= 200) } // one endless line
+    }
 }

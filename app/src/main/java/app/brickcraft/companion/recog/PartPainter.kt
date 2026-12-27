@@ -29,6 +29,8 @@ val views: List<View> = List(VIEWS) { i ->
 /** The view for the part's picture in lists: from the front, a little above. */
 val iconView = View(0.45f, -0.70f, 0.554f)
 
+/** Pixels looked at for one picture. Real parts need some millions; without a limit a bad file could keep the phone busy for hours. */
+private const val MAX_PIXELS = 250_000_000L
 private const val FINE = 2 // pixels are drawn this many times finer, then averaged
 private const val FOV = 36 * PI / 180
 
@@ -38,6 +40,7 @@ class PartPainter {
     private val depth = FloatArray(w * w)
     private val color = FloatArray(w * w * 3)
     private val cover = FloatArray(w * w)
+    private var budget = 0L
 
     /** Null when there is nothing to draw. */
     fun paint(mesh: Mesh, view: View): Picture? {
@@ -47,6 +50,7 @@ class PartPainter {
         for (i in p.indices) { val k = i % 3; if (p[i] < lo[k]) lo[k] = p[i]; if (p[i] > hi[k]) hi[k] = p[i] }
         val span = sqrt((0..2).sumOf { ((hi[it] - lo[it]).toDouble()).pow(2) }).toFloat()
         if (span <= 0f) return null
+        budget = MAX_PIXELS
         depth.fill(Float.MAX_VALUE); color.fill(0f); cover.fill(0f)
         // The camera: d looks back at it, r to its right, u up.
         val d = floatArrayOf(view.x, view.y, view.z)
@@ -95,6 +99,8 @@ class PartPainter {
         if (area == 0f || area.isNaN()) return
         val x0 = max(0, (min(ax, min(bx, cx)) - 0.5f).toInt()); val x1 = min(w - 1, (max(ax, max(bx, cx)) + 0.5f).toInt())
         val y0 = max(0, (min(ay, min(by, cy)) - 0.5f).toInt()); val y1 = min(w - 1, (max(ay, max(by, cy)) + 0.5f).toInt())
+        if (x1 < x0 || y1 < y0) return
+        budget -= (x1 - x0 + 1L) * (y1 - y0 + 1); if (budget < 0) return
         for (y in y0..y1) for (x in x0..x1) {
             val px = x + 0.5f; val py = y + 0.5f
             val wa = ((bx - px) * (cy - py) - (by - py) * (cx - px)) / area; val wb = ((cx - px) * (ay - py) - (cy - py) * (ax - px)) / area; val wc = 1 - wa - wb

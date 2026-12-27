@@ -90,4 +90,23 @@ class BundleStoreTest {
         assertThrows(NoConnectionException::class.java) { runBlocking { d.download(latest, f) {} } }; assertFalse(f.exists())
         assertThrows(BadBundleException::class.java) { runBlocking { d.download("https://example.com/x.brick", f) {} } }
     }
+
+    private fun keys(vararg files: Pair<String, String>) = runBlocking { BundleStore(File(tmp.root, "k${n++}")).install(brick("1.0", *files)).parts.associate { it.id to it.key } }
+
+    @Test fun a_part_counts_as_changed_when_what_it_is_made_of_changes() {
+        val a = keys("a" to "0 A\n1 16 0 0 0 1 0 0 0 1 0 0 0 1 s\\x.dat\n", "b" to "0 B\n3 1 1 1 1 1 1 1 1 1 1\n", "s/x" to "0 X\n")
+        val b = keys("a" to "0 A\n1 16 0 0 0 1 0 0 0 1 0 0 0 1 s\\x.dat\n", "b" to "0 B\n3 1 1 1 1 1 1 1 1 1 1\n", "s/x" to "0 X2\n")
+        assertFalse(a["a"] == b["a"]); assertEquals(a["b"], b["b"])
+    }
+
+    @Test fun part_files_may_end_in_capitals() = runBlocking {
+        val f = tmp.newFile("caps.brick")
+        ZipOutputStream(f.outputStream()).use { z -> listOf("bundle.json" to """{"format":1,"id":"caps","name":"Caps","version":"1"}""", "parts/FOO.DAT" to "0 Foo\n").forEach { (n, t) -> z.putNextEntry(ZipEntry(n)); z.write(t.toByteArray()); z.closeEntry() } }
+        assertEquals("FOO", BundleStore(dir).install(f).parts.single().id)
+    }
+
+    @Test fun what_a_cut_off_removal_leaves_is_cleaned_up() = runBlocking {
+        BundleStore(dir).install(brick("1.0", "lamp" to "0 Lamp\n")); File(dir, "lamps/bundle.json").delete()
+        BundleStore(dir).load(); assertFalse(File(dir, "lamps").exists())
+    }
 }

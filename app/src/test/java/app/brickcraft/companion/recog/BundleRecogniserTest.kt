@@ -32,7 +32,7 @@ class BundleRecogniserTest {
         Features(w, FloatArray(n * AREAS * SMALL))
     }
     private fun recogniser(shipped: Map<String, Known> = emptyMap(), embedder: () -> Embedder = { colours }) =
-        BundleRecogniser(store, File(tmp.root, "recog"), { shipped }, { _, f -> f.writeText("picture") }, embedder)
+        BundleRecogniser(store, File(tmp.root, "recog"), { shipped }, { _, f -> f.writeText("picture") }, makeEmbedder = embedder)
     private var n = 0
     private fun brick(version: String, vararg parts: Pair<String, String>): File = tmp.newFile("${n++}.brick").also { f ->
         ZipOutputStream(f.outputStream()).use { z -> (parts.map { (p, t) -> "parts/$p.dat" to t } + ("bundle.json" to """{"format":1,"id":"blocks","name":"Blocks","version":"$version"}""")).forEach { (name, t) -> z.putNextEntry(ZipEntry(name)); z.write(t.toByteArray()); z.closeEntry() } }
@@ -98,5 +98,43 @@ class BundleRecogniserTest {
         m.installLink("https://example.com"); while (m.installing.value != null) delay(5)
         assertEquals("Can't install: that isn't a link to a GitHub repository", m.message.value)
         m.remove(store.bundles.value!!.single()).join(); assertEquals(2, changes); assertTrue(store.bundles.value!!.isEmpty())
+    }
+
+    private fun damaged(): File = brick("1", red, blue).also { f ->
+        // One stored file whose bytes are changed afterwards, so that reading it fails.
+        val body = ("0 broken\n" + RecogniseTest.block(40, 2, 2) + "0 MARKER\n").toByteArray(); val parts = mapOf("parts/a-first.dat" to "0 First\n1 2 0 0 0 1 0 0 0 1 0 0 0 1 s/bad.dat\n".toByteArray(), "parts/s/bad.dat" to body, "parts/red.dat" to red.second.toByteArray())
+        ZipOutputStream(f.outputStream()).use { z ->
+            z.putNextEntry(ZipEntry("bundle.json")); z.write("""{"format":1,"id":"blocks","name":"Blocks","version":"1"}""".toByteArray()); z.closeEntry()
+            parts.forEach { (n, b) -> val e = ZipEntry(n); if (n.endsWith("bad.dat")) { e.method = ZipEntry.STORED; e.size = b.size.toLong(); e.crc = java.util.zip.CRC32().also { it.update(b) }.value }; z.putNextEntry(e); z.write(b); z.closeEntry() }
+        }
+        val raw = f.readBytes(); val i = String(raw, Charsets.ISO_8859_1).indexOf("MARKER"); raw[i] = 'X'.code.toByte(); f.writeBytes(raw)
+    }
+
+    @Test fun one_bad_part_does_not_stop_the_others() = runBlocking {
+        store.install(damaged()); val r = recogniser(); r.work()
+        assertTrue("red" in r.find(bluePhoto).map { it.part.id })
+    }
+
+    @Test fun a_passing_lack_of_memory_does_not_lose_a_part() = runBlocking {
+        store.install(brick("1", red, blue)); var short = true
+        recogniser { Embedder { x, n -> if (short) { short = false; throw OutOfMemoryError("full") }; colours.embed(x, n) } }.work()
+        val r = recogniser(); r.work(); assertEquals(2, r.find(bluePhoto).size)
+    }
+
+    @Test fun cancelling_once_it_is_being_put_in_place_does_not_leave_it_half_done() = runBlocking {
+        var changes = 0; val m = BundleManager(store, BundleDownloads(), tmp.root, this) { changes++ }
+        val f = brick("1.0", red); m.installFile { f.copyTo(it, true); m.cancel() }; while (m.installing.value != null) delay(5)
+        assertEquals(if (store.bundles.value.isNullOrEmpty()) 0 else 1, changes)
+        lateinit var n: BundleManager; var during = 0
+        n = BundleManager(store, BundleDownloads(), tmp.root, this) { during++ }
+        n.installFile { f.copyTo(it, true) }; launch(Dispatchers.Default) { while (n.installing.value?.ready != true && n.installing.value != null) { }; n.cancel() }
+        while (n.installing.value != null) delay(1)
+        store.load(); assertEquals(store.bundles.value!!.size, during)
+    }
+
+    @Test fun many_parts_are_not_all_kept_in_memory() = runBlocking {
+        store.install(brick("1", red, blue, green)); recogniser().work()
+        val r = BundleRecogniser(store, File(tmp.root, "recog"), { emptyMap() }, { _, f -> f.writeText("p") }, keep = 1) { colours }
+        r.work(); assertEquals("blue", r.find(bluePhoto).first().part.id); assertEquals("blue", r.find(bluePhoto).first().part.id); assertEquals(3, r.find(bluePhoto).size)
     }
 }

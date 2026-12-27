@@ -37,7 +37,8 @@ class BundleFile internal constructor(private val zip: ZipFile, private val file
         val english = if ("part-extras.txt" in files) readNames(text("part-extras.txt")) else emptyMap()
         parts = files.keys.filter { it.startsWith("parts/") && it.count { c -> c == '/' } == 1 }.map { n ->
             val id = n.removePrefix("parts/").dropLast(4)
-            val own = open(n).bufferedReader().use { r -> generateSequence { r.readLine() }.take(2).toList() }
+            val head = open(n).use { s -> val b = ByteArray(1000); var k = 0; while (k < b.size) { val r = s.read(b, k, b.size - k); if (r < 0) break; k += r }; String(b, 0, k, Charsets.UTF_8) }
+            val own = head.lines().take(2).map { it.take(200) }
                 .map { it.removePrefix("\uFEFF").trim().removePrefix("0").trim() }.firstOrNull { !it.startsWith("FILE ") }.orEmpty()
             BundlePart(id, english[id.lowercase()] ?: english[own.lowercase()] ?: own.ifBlank { id })
         }.sortedBy { it.id }
@@ -51,7 +52,7 @@ class BundleFile internal constructor(private val zip: ZipFile, private val file
 
     /** Stops at the limit whatever size the zip claims. */
     fun open(name: String): InputStream {
-        val s = zip.getInputStream(files[name] ?: throw BadBundleException("$name is missing"))
+        val s = zip.getInputStream(files[name] ?: files[anyCase[name.lowercase()]] ?: throw BadBundleException("$name is missing"))
         return object : InputStream() {
             private var n = 0L
             private fun count(k: Int) = k.also { if (it > 0) { n += it; if (n > limits.file) throw BadBundleException("$name is bigger than ${limits.file shr 20} MB") } }
@@ -61,9 +62,21 @@ class BundleFile internal constructor(private val zip: ZipFile, private val file
         }
     }
 
-    private fun text(name: String) = open(name).use { it.readBytes() }.toString(Charsets.UTF_8).removePrefix("\uFEFF")
+    /** What is read as a whole: a few MB at most, or a small zip could fill the phone's memory. */
+    private fun text(name: String): String {
+        val out = java.io.ByteArrayOutputStream(); val b = ByteArray(1 shl 14)
+        open(name).use { s -> while (true) { val k = s.read(b); if (k < 0) break; out.write(b, 0, k); if (out.size() > MAX_TEXT) throw BadBundleException("its $name is too long") } }
+        return out.toString("UTF-8").removePrefix("\uFEFF")
+    }
+
+    /** Changes with any file that parts are made of. */
+    val piecesKey: String by lazy { partFiles.sorted().joinToString("\n") { "$it ${files.getValue(it).crc}" } }
+    private val anyCase by lazy { files.keys.associateBy { it.lowercase() } }
+
     override fun close() = zip.close()
 }
+
+private const val MAX_TEXT = 4 shl 20
 
 fun openBundle(file: File, limits: BundleLimits = BundleLimits()): BundleFile {
     val zip = try { ZipFile(file) } catch (e: IOException) { throw BadBundleException("it is not a .brick file (a zip)") }
@@ -87,6 +100,8 @@ fun openBundle(file: File, limits: BundleLimits = BundleLimits()): BundleFile {
             if (isUsed(n)) files[n] = e
         }
         return BundleFile(zip, files, limits)
+    } catch (e: OutOfMemoryError) {
+        zip.close(); throw BadBundleException("it is too big for this phone")
     } catch (e: Exception) {
         zip.close()
         throw if (e is IOException || e is IllegalArgumentException) BadBundleException("it is damaged") else e
