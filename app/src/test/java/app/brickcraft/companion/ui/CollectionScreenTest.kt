@@ -68,8 +68,8 @@ class CollectionScreenTest {
         compose.onNodeWithText("All").performClick()
         compose.onNodeWithText("3 selected").assertExists()
         compose.onNodeWithText("Colour").performClick()
-        compose.onNodeWithText("Black").performClick()
-        compose.onNodeWithText("Apply").performClick()
+        compose.onNodeWithText("Black").tap()
+        compose.onNodeWithText("Apply").tap()
         compose.settle { collection().all { it.colorName == "Black" } }
     }
 

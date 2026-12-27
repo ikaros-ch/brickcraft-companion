@@ -1,5 +1,6 @@
 package app.brickcraft.companion.ui
 
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -55,43 +56,40 @@ fun ColorChips(options: List<ColorOption>, selected: String, onPick: (String) ->
 @Composable
 fun ColorPickDialog(title: String, options: List<ColorOption>, initial: String = "", onDismiss: () -> Unit, onPick: (String) -> Unit) {
     var color by remember { mutableStateOf(initial) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(color, { color = it }, label = { Text("Colour") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                ColorChips(options, color) { color = it }
-            }
-        },
-        confirmButton = { TextButton(enabled = color.isNotBlank(), onClick = { onPick(color.trim()) }) { Text("Apply") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
+    BcSheet(title, onDismiss) {
+        OutlinedTextField(color, { color = it }, label = { Text("Colour") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        ColorChips(options, color) { color = it }
+        SheetButtons("Apply", color.isNotBlank()) { onPick(color.trim()) }
+    }
 }
 
 /** Pick a palette (tap it) or name a new one. [exclude] hides the palette the parts are already in. */
 @Composable
 fun PalettePickDialog(title: String, palettes: List<PaletteSummary>, exclude: Long? = null, onDismiss: () -> Unit, onPick: (Dest) -> Unit) {
     var name by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                LazyColumn(Modifier.heightIn(max = 260.dp)) {
-                    items(palettes.filter { it.id != exclude }, key = { it.id }) { p ->
-                        Row(Modifier.fillMaxWidth().clickable { onPick(Dest.Palette(p.id)) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(p.name, Modifier.weight(1f))
-                            Text("${p.partCount}", style = MaterialTheme.typography.labelSmall, color = Bc.Dim)
-                        }
-                    }
-                }
-                OutlinedTextField(name, { name = it }, label = { Text("New palette name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    BcSheet(title, onDismiss) {
+        palettes.filter { it.id != exclude }.forEach { p ->
+            Row(
+                Modifier.fillMaxWidth().clip(Bc.Corner).background(Bc.Raised).clickable { onPick(Dest.Palette(p.id)) }.heightIn(min = 52.dp).padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(p.name, Modifier.weight(1f))
+                Text("${p.partCount}", color = Bc.Dim)
             }
-        },
-        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onPick(Dest.NewPalette(name.trim())) }) { Text("Create") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
+        }
+        OutlinedTextField(name, { name = it }, label = { Text("New palette name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        SheetButtons("Create", name.isNotBlank()) { onPick(Dest.NewPalette(name.trim())) }
+    }
+}
+
+/** Asks for one name. */
+@Composable
+fun NameSheet(title: String, label: String, initial: String = "", hint: String? = null, confirm: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+    var text by remember { mutableStateOf(initial) }
+    BcSheet(title, onDismiss, hint) {
+        OutlinedTextField(text, { text = it }, label = { Text(label) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        SheetButtons(confirm, text.isNotBlank()) { onConfirm(text.trim()) }
+    }
 }
 
 @Composable

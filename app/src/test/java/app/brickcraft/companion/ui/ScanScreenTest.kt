@@ -98,7 +98,7 @@ class ScanScreenTest {
     @Test fun adding_a_part_goes_back_to_the_camera() {
         val vm = scanned(ScanKind.PART)
         compose.onNodeWithText("Brick").performClick()
-        compose.onNodeWithText("Add").performClick()
+        compose.onNodeWithText("Add").tap()
         backToCamera(vm)
         // and the part really was added (quantity 1 is the dialog's default)
         settle { runBlocking { repo.collection().first() }.isNotEmpty() }
@@ -108,14 +108,14 @@ class ScanScreenTest {
     @Test fun adding_a_whole_set_goes_back_to_the_camera() {
         val vm = scanned(ScanKind.SET)
         compose.onNodeWithText("Brick").performClick()
-        compose.onNodeWithText("Add all to collection").performClick()
+        compose.onNodeWithText("Add all to collection").tap()
         backToCamera(vm)
     }
 
     @Test fun closing_the_dialog_without_adding_keeps_the_matches() {
         val vm = scanned(ScanKind.PART)
         compose.onNodeWithText("Brick").performClick()
-        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Cancel").tap()
         compose.waitForIdle()
         compose.onNodeWithText("Tap the right match:").assertExists()
         assertEquals(true, vm.state.value is ScanState.Results)

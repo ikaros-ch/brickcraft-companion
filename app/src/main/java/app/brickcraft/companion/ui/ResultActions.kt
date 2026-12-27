@@ -92,29 +92,23 @@ fun AddDialog(
     LaunchedEffect(best) { if (!chosen && best != null) color = best }
     var qty by remember { mutableStateOf("1") }
     val quantity = qty.toIntOrNull()?.takeIf { it > 0 }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Add $itemName") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                DestinationPicker(palettes) { dests = it }
-                if (fixedColor == null && suggestions.isNotEmpty()) {
-                    Text("Likely colours", style = MaterialTheme.typography.labelSmall, color = Bc.Dim)
-                    ColorChips(suggestions.take(8), color) { color = it; chosen = true }
-                }
-                Row {
-                    if (fixedColor == null) {
-                        OutlinedTextField(color, { color = it; chosen = true }, label = { Text("Colour") }, singleLine = true, modifier = Modifier.width(160.dp))
-                    }
-                    OutlinedTextField(qty, { qty = it.filter(Char::isDigit) }, label = { Text("Qty") }, singleLine = true, modifier = Modifier.width(88.dp).padding(start = 8.dp))
-                }
+    BcSheet("Add $itemName", onDismiss) {
+        DestinationPicker(palettes) { dests = it }
+        if (fixedColor == null && suggestions.isNotEmpty()) {
+            Text("Likely colours", style = MaterialTheme.typography.labelSmall, color = Bc.Dim)
+            ColorChips(suggestions.take(8), color) { color = it; chosen = true }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (fixedColor == null) {
+                OutlinedTextField(color, { color = it; chosen = true }, label = { Text("Colour") }, singleLine = true, modifier = Modifier.weight(1f))
             }
-        },
-        confirmButton = {
-            TextButton(enabled = dests.isNotEmpty() && quantity != null, onClick = { onConfirm(dests, fixedColor ?: color.trim(), quantity!!) }) { Text("Add") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
+            OutlinedTextField(
+                qty, { qty = it.filter(Char::isDigit) }, label = { Text("Qty") }, singleLine = true, modifier = Modifier.width(96.dp),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+            )
+        }
+        SheetButtons("Add", dests.isNotEmpty() && quantity != null) { onConfirm(dests, fixedColor ?: color.trim(), quantity!!) }
+    }
 }
 
 /** Tick the parts of a set you want (all ticked at first), pick where they go. */

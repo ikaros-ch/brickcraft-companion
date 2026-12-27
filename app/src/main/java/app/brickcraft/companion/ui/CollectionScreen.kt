@@ -1,5 +1,25 @@
 package app.brickcraft.companion.ui
 
+import coil.compose.AsyncImage
+import app.brickcraft.companion.R
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedContent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -115,36 +135,44 @@ fun CollectionScreen(app: App) {
         }
     }
 
-    if (editing) {
-        var text by remember { mutableStateOf(user) }
-        AlertDialog(
-            onDismissRequest = { editing = false },
-            title = { Text("Your name") },
-            text = { OutlinedTextField(text, { text = it }, singleLine = true, label = { Text("Your name") }, supportingText = { Text("BrickCraft shows your pieces as \"Name's collection\"") }) },
-            confirmButton = { TextButton(enabled = text.isNotBlank(), onClick = { app.userName = text.trim(); user = text.trim(); editing = false }) { Text("Save") } },
-            dismissButton = { TextButton(onClick = { editing = false }) { Text("Cancel") } },
-        )
-    }
+    if (editing) NameSheet(
+        "Your name", "Your name", user, "BrickCraft shows your pieces as \"Name's collection\"", "Save", onDismiss = { editing = false },
+    ) { app.userName = it; user = it; editing = false }
     open?.let { key ->
         val now: PartLine? = shown.firstOrNull { it.key() == key }
         val setName = now?.setNum?.takeIf { it.isNotEmpty() }?.let { num -> groups.firstOrNull { it.set?.setNum == num }?.set?.name ?: num }
-        if (now == null) open = null else AlertDialog(
-            onDismissRequest = { open = null },
-            title = { Text(now.name) },
-            text = {
-                Column {
-                    Text(now.partNum + (if (now.colorName.isNotBlank()) " - ${now.colorName}" else "") + (setName?.let { "\nFrom $it" } ?: ""))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { scope.launch { repo.changeQuantity(now, -1) } }) { Text("-") }
-                        Text("${now.quantity}", Modifier.padding(top = 10.dp))
-                        OutlinedButton(onClick = { scope.launch { repo.changeQuantity(now, 1) } }) { Text("+") }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { open = null }) { Text("Close") } },
-            dismissButton = { TextButton(onClick = { scope.launch { repo.removeFromCollection(listOf(now)); open = null } }) { Text("Remove") } },
-        )
+        if (now == null) open = null else BcSheet(
+            now.name, onDismiss = { open = null },
+            subtitle = listOfNotNull(now.partNum, now.colorName.ifBlank { null }, setName?.let { "from $it" }).joinToString(", "),
+        ) {
+            val done = close
+            AsyncImage(now.imageUrl, null, Modifier.align(Alignment.CenterHorizontally).size(180.dp).clip(Bc.Corner))
+            Row(Modifier.align(Alignment.CenterHorizontally), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
+                StepButton(R.drawable.ic_remove, "One less") { scope.launch { repo.changeQuantity(now, -1) } }
+                AnimatedContent(
+                    now.quantity, label = "count",
+                    transitionSpec = {
+                        val up = if (targetState > initialState) 1 else -1
+                        (slideInVertically(Bc.spring()) { it * up } + fadeIn()) togetherWith (slideOutVertically { -it * up } + fadeOut())
+                    },
+                ) { Text("$it", Modifier.widthIn(min = 72.dp), style = MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center) }
+                StepButton(R.drawable.ic_add, "One more") { scope.launch { repo.changeQuantity(now, 1) } }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { scope.launch { repo.removeFromCollection(listOf(now)); open = null } }, Modifier.heightIn(min = 52.dp)) { Text("Remove") }
+                Button(onClick = done, Modifier.weight(1f).heightIn(min = 52.dp)) { Text("Close") }
+            }
+        }
     }
+}
+
+@Composable
+private fun StepButton(icon: Int, name: String, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    FilledIconButton(
+        onClick, Modifier.pressScale(source).size(56.dp), shape = Bc.Corner, interactionSource = source,
+        colors = IconButtonDefaults.filledIconButtonColors(containerColor = Bc.Raised, contentColor = Bc.Text),
+    ) { Icon(painterResource(icon), name) }
 }
 
 fun collectionPaletteName(user: String) = "$user's collection"

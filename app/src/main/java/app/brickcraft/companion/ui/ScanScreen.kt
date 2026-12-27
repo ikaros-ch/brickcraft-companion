@@ -109,14 +109,10 @@ fun ScanScreen(vm: ScanViewModel, repo: CollectionRepository, rebrickable: LegoS
     picked?.let { m ->
         val k = results?.kind ?: kind
         if (k == ScanKind.SET) {
-            androidx.compose.material3.AlertDialog(
-                onDismissRequest = { picked = null },
-                title = { Text("Add ${m.name}?") },
+            BcSheet("Add ${m.name}?", onDismiss = { picked = null }, subtitle = m.id) {
                 // Once the set is saved, back to the camera for the next piece.
-                text = { SetActions(app.brickcraft.companion.data.SetRef(m.id, m.name, m.imageUrl), palettes, repo, onAdded = { picked = null; vm.clear() }) { rebrickable.setParts(m.id) } },
-                confirmButton = {},
-                dismissButton = { androidx.compose.material3.TextButton(onClick = { picked = null }) { Text("Close") } },
-            )
+                SetActions(app.brickcraft.companion.data.SetRef(m.id, m.name, m.imageUrl), palettes, repo, onAdded = { picked = null; vm.clear() }) { rebrickable.setParts(m.id) }
+            }
         } else {
             // The photo's colour, ranked against the colours this part is really made in (once they are looked up).
             val known by produceState<List<PartColor>?>(null, m.id, k) { value = if (k == ScanKind.FIG) emptyList() else rebrickable.colorsOrEmpty(m.id) }

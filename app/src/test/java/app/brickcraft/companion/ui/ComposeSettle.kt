@@ -1,6 +1,8 @@
 package app.brickcraft.companion.ui
 
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.performSemanticsAction
 import org.robolectric.shadows.ShadowLooper
 
 /**
@@ -15,4 +17,13 @@ fun ComposeContentTestRule.settle(timeoutMs: Long = 5000, done: () -> Boolean) {
         waitForIdle()
         Thread.sleep(10)
     }
+}
+
+/**
+ * Presses a button inside a sheet. Robolectric's simulated touches do not reach the sheet's own window,
+ * so this uses the button's click action, after checking that it is enabled.
+ */
+fun androidx.compose.ui.test.SemanticsNodeInteraction.tap() {
+    assertIsEnabled()
+    performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
 }

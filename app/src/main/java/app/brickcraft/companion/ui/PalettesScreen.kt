@@ -127,16 +127,7 @@ fun PalettesScreen(app: App) {
             scope.launch { names.forEach { repo.deletePalette(it.id) }; chosen = emptySet(); deletingMany = false; toast(context, "Deleted ${plural(names.size, "palette")}") }
         }
     }
-    if (naming) {
-        var name by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { naming = false },
-            title = { Text("New palette") },
-            text = { OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Name") }) },
-            confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { naming = false; scope.launch { open = repo.createPalette(name) } }) { Text("Create") } },
-            dismissButton = { TextButton(onClick = { naming = false }) { Text("Cancel") } },
-        )
-    }
+    if (naming) NameSheet("New palette", "Name", confirm = "Create", onDismiss = { naming = false }) { naming = false; scope.launch { open = repo.createPalette(it) } }
 }
 
 @Composable

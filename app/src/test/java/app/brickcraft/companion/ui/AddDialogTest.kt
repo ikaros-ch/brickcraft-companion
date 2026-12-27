@@ -5,7 +5,6 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import app.brickcraft.companion.data.Dest
 import org.junit.Assert.assertEquals
@@ -34,15 +33,15 @@ class AddDialogTest {
         compose.waitForIdle()
         colourField().assertTextContains("Red")
         compose.onNodeWithText("Black · in 120 sets").assertExists()
-        compose.onNodeWithText("Add").performClick()
+        compose.onNodeWithText("Add").tap()
         assertEquals("Red", added)
     }
 
     @Test fun a_tapped_chip_is_the_colour() {
         suggestions.value = listOf(red, black)
         show()
-        compose.onNodeWithText("Black · in 120 sets").performClick()
-        compose.onNodeWithText("Add").performClick()
+        compose.onNodeWithText("Black · in 120 sets").tap()
+        compose.onNodeWithText("Add").tap()
         assertEquals("Black", added)
     }
 
@@ -51,17 +50,17 @@ class AddDialogTest {
         colourField().performTextReplacement("Pearl Gold")
         suggestions.value = listOf(red, black)
         compose.waitForIdle()
-        compose.onNodeWithText("Add").performClick()
+        compose.onNodeWithText("Add").tap()
         assertEquals("Pearl Gold", added)
     }
 
     @Test fun a_tapped_chip_is_kept_when_better_guesses_arrive() {
         suggestions.value = listOf(ColorOption("Blue", 0x0055BF, "in 3 sets"))
         show()
-        compose.onNodeWithText("Blue · in 3 sets").performClick()
+        compose.onNodeWithText("Blue · in 3 sets").tap()
         suggestions.value = listOf(red, black)
         compose.waitForIdle()
-        compose.onNodeWithText("Add").performClick()
+        compose.onNodeWithText("Add").tap()
         assertEquals("Blue", added)
     }
 }
