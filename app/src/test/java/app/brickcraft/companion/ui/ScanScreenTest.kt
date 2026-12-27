@@ -120,4 +120,24 @@ class ScanScreenTest {
         compose.onNodeWithText("Tap the right match:").assertExists()
         assertEquals(true, vm.state.value is ScanState.Results)
     }
+
+    @Test fun matches_show_name_number_and_score() {
+        scanned(ScanKind.PART)
+        compose.onNodeWithText("Brick").assertExists()
+        compose.onNodeWithText("3001, 90%").assertExists()
+    }
+
+    @Test fun while_identifying_the_user_can_cancel() {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest) = MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.NO_RESPONSE)
+        }
+        val vm = ScanViewModel(BrickognizeClient(server.url("/").toString().trimEnd('/')))
+        compose.setContent { ScanScreen(vm, repo, lookup, onSearchByNumber = {}) }
+        vm.onCropped(byteArrayOf(1), "Red")
+        compose.waitForIdle()
+        compose.onNodeWithText("Identifying\u2026").assertExists()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.waitForIdle()
+        assertEquals(ScanState.Idle, vm.state.value)
+    }
 }

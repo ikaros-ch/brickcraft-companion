@@ -27,7 +27,9 @@ class ScanViewModel(private val client: BrickognizeClient) : ViewModel() {
     val state: StateFlow<ScanState> = _state.asStateFlow()
     private val _kind = MutableStateFlow(ScanKind.PART)
     val kind: StateFlow<ScanKind> = _kind.asStateFlow()
-    private var photo: ByteArray? = null
+    /** The picture being identified. */
+    var photo: ByteArray? = null
+        private set
     private var job: Job? = null
 
     fun setKind(kind: ScanKind) { _kind.value = kind }

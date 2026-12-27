@@ -1,5 +1,37 @@
 package app.brickcraft.companion.ui
 
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.composed
+import androidx.compose.ui.Alignment
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.ripple
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -22,8 +54,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -60,48 +90,51 @@ fun ScanScreen(vm: ScanViewModel, repo: CollectionRepository, rebrickable: LegoS
     val context = LocalContext.current
     var picked by remember { mutableStateOf<Match?>(null) }
 
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val kinds = @Composable {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
             ScanKind.entries.forEach { k ->
-                FilterChip(selected = kind == k, onClick = { vm.setKind(k) }, label = { Text(when (k) { ScanKind.PART -> "Part"; ScanKind.SET -> "Set"; ScanKind.FIG -> "Minifig" }) })
+                FilterChip(selected = kind == k, onClick = { vm.setKind(k) }, label = { Text(when (k) { ScanKind.PART -> "Part"; ScanKind.SET -> "Set"; ScanKind.FIG -> "Minifig" }, Modifier.padding(vertical = 12.dp)) })
             }
         }
-        when (val s = state) {
-            ScanState.Idle -> CameraCapture(onJpeg = vm::onPhoto, modifier = Modifier.weight(1f).fillMaxWidth())
-            is ScanState.Crop -> {
-                val bmp = remember(s.jpeg) { BitmapFactory.decodeByteArray(s.jpeg, 0, s.jpeg.size) }
-                CropView(bmp, onCancel = vm::clear, modifier = Modifier.weight(1f).fillMaxWidth(), onDone = { cropped ->
-                    val out = ByteArrayOutputStream().also { cropped.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
-                    val sample = colorSample(cropped)
-                    vm.onCropped(out, guessColor(sample), sample)
-                })
+    }
+    when (val s = state) {
+        ScanState.Idle -> CameraCapture(onJpeg = vm::onPhoto, between = kinds)
+        is ScanState.Crop -> Column(Modifier.fillMaxSize().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            val bmp = remember(s.jpeg) { BitmapFactory.decodeByteArray(s.jpeg, 0, s.jpeg.size) }
+            CropView(bmp, onCancel = vm::clear, modifier = Modifier.weight(1f).fillMaxWidth(), onDone = { cropped ->
+                val out = ByteArrayOutputStream().also { cropped.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+                val sample = colorSample(cropped)
+                vm.onCropped(out, guessColor(sample), sample)
+            })
+            kinds()
+        }
+        ScanState.Loading -> Message("Identifying\u2026", vm.photo) {
+            LinearProgressIndicator(Modifier.fillMaxWidth(), trackColor = Bc.Raised)
+            OutlinedButton(onClick = vm::clear, Modifier.heightIn(min = 52.dp)) { Text("Cancel") }
+        }
+        ScanState.NoMatch -> Message("No piece recognised. Try a closer photo on a plain background, crop tighter, or search by number.", vm.photo) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MainButton("Retake", onClick = vm::clear)
+                OutlinedButton(onClick = onSearchByNumber, Modifier.heightIn(min = 52.dp)) { Text("Search by number") }
             }
-            ScanState.Loading -> Text("Identifying...")
-            ScanState.NoMatch -> {
-                Text("No piece recognised. Try a closer photo on a plain background, crop tighter, or search by number.")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = vm::clear) { Text("Retake") }
-                    Button(onClick = onSearchByNumber) { Text("Search by number") }
-                }
+        }
+        ScanState.NoConnection -> Message("No connection. Your photo is kept.", vm.photo) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MainButton("Retry", onClick = vm::retry)
+                OutlinedButton(onClick = vm::clear, Modifier.heightIn(min = 52.dp)) { Text("Retake") }
             }
-            ScanState.NoConnection -> {
-                Text("No connection. Your photo is kept.")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = vm::retry) { Text("Retry") }
-                    Button(onClick = vm::clear) { Text("Retake") }
-                }
-            }
-            is ScanState.Results -> {
-                Text("Tap the right match:")
-                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(s.matches.take(5)) { m ->
-                        Column(Modifier.clickable { picked = m }) {
-                            ItemRow(m.name, "${m.id} - ${(m.score * 100).toInt()}%", m.imageUrl)
-                        }
+        }
+        is ScanState.Results -> Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Tap the right match:", style = MaterialTheme.typography.headlineSmall)
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                itemsIndexed(s.matches.take(5)) { i, m ->
+                    val source = remember { MutableInteractionSource() }
+                    Box(Modifier.entrance(i).pressScale(source).clip(Bc.Corner).background(Bc.Tile).clickable(source, ripple()) { picked = m }.padding(10.dp)) {
+                        ItemRow(m.name, "${m.id}, ${(m.score * 100).roundToInt()}%", m.imageUrl)
                     }
                 }
-                Button(onClick = vm::clear) { Text("Retake") }
             }
+            OutlinedButton(onClick = vm::clear, Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Retake") }
         }
     }
 
@@ -129,24 +162,45 @@ fun ScanScreen(vm: ScanViewModel, repo: CollectionRepository, rebrickable: LegoS
     }
 }
 
+/** The photo with a line about it and what can be done now. */
 @Composable
-private fun CameraCapture(onJpeg: (ByteArray) -> Unit, modifier: Modifier) {
+private fun Message(text: String, photo: ByteArray?, actions: @Composable () -> Unit) =
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        val picture = remember(photo) { photo?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap() }
+        if (picture != null) Image(picture, "Your photo", Modifier.fillMaxWidth().heightIn(max = 320.dp).clip(Bc.Corner), contentScale = ContentScale.Fit)
+        Text(text, style = MaterialTheme.typography.titleMedium)
+        actions()
+    }
+
+/** Slides an item of a list in, the first one first. */
+private fun Modifier.entrance(index: Int): Modifier = composed {
+    val away = remember { Animatable(1f) }
+    LaunchedEffect(Unit) { delay(index * 40L); away.animateTo(0f, Bc.spring()) }
+    graphicsLayer { translationY = away.value * 48.dp.toPx(); alpha = (1f - away.value).coerceIn(0f, 1f) }
+}
+
+/** The camera over the full width, [between] (what to look for) under it, then the shutter. */
+@Composable
+private fun CameraCapture(onJpeg: (ByteArray) -> Unit, between: @Composable () -> Unit) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     if (!granted) {
-        Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("The camera is needed to identify pieces.")
-            Button(onClick = { ask.launch(Manifest.permission.CAMERA) }) { Text("Allow camera") }
+        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)) {
+            Text("The camera is needed to identify pieces.", style = MaterialTheme.typography.headlineSmall)
+            MainButton("Allow camera") { ask.launch(Manifest.permission.CAMERA) }
         }
         return
     }
     val capture = remember { ImageCapture.Builder().build() }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    var taking by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         AndroidView(
             factory = { ctx ->
                 PreviewView(ctx).also { view ->
+                    // A plain view, so the picture moves and clips with the tab animation.
+                    view.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
                     val future = ProcessCameraProvider.getInstance(ctx)
                     future.addListener({
                         val preview = Preview.Builder().build().also { it.setSurfaceProvider(view.surfaceProvider) }
@@ -155,19 +209,35 @@ private fun CameraCapture(onJpeg: (ByteArray) -> Unit, modifier: Modifier) {
                     }, ContextCompat.getMainExecutor(ctx))
                 }
             },
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds(),
         )
-        Button(onClick = {
+        between()
+        Shutter(enabled = !taking) {
+            taking = true
             capture.takePicture(ContextCompat.getMainExecutor(context), object : ImageCapture.OnImageCapturedCallback() {
                 override fun onCaptureSuccess(image: ImageProxy) {
+                    taking = false
                     val jpeg = image.toUploadJpeg()
                     image.close()
                     onJpeg(jpeg)
                 }
-                override fun onError(e: ImageCaptureException) = toast(context, "Camera error: ${e.message}")
+                override fun onError(e: ImageCaptureException) { taking = false; toast(context, "Camera error: ${e.message}") }
             })
-        }) { Text("Take photo") }
+        }
     }
+}
+
+/** A red brick in a white frame; it shrinks while pressed and while the photo is taken. */
+@Composable
+private fun Shutter(enabled: Boolean, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val size by animateFloatAsState(if (pressed || !enabled) 0.78f else 1f, Bc.spring(), label = "shutter")
+    Box(
+        Modifier.size(84.dp).border(3.dp, Color.White, RoundedCornerShape(8.dp)).clickable(source, null, enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = "Take photo" }.padding(8.dp)
+            .graphicsLayer { scaleX = size; scaleY = size }.background(Bc.Red, Bc.Corner),
+    )
 }
 
 /** Upright JPEG, longest side at most 1024 px: keeps the upload small and the picture the right way up. */
