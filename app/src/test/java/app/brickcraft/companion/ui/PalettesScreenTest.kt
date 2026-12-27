@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import app.brickcraft.companion.App
+import app.brickcraft.companion.bundle.openBundle
 import app.brickcraft.companion.data.Dest
 import app.brickcraft.companion.net.PartLine
 import kotlinx.coroutines.flow.first
@@ -62,5 +63,23 @@ class PalettesScreenTest {
         val first = compose.onNodeWithText("Custom parts from the PC (0)").getUnclippedBoundsInRoot()
         assertTrue("list top ${first.top} is above the bar's bottom ${bar.bottom}", first.top >= bar.bottom)
         assertEquals(listOf("Castle", "Ship"), names().sorted())
+    }
+
+    @Test fun send_all_makes_a_brick_file_with_every_palette() {
+        show()
+        compose.onNodeWithText("Send all to PC").performClick()
+        compose.settle { compose.onAllNodesWithText("My palettes.brick").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("It has all your palettes: Castle, Ship.").assertExists()
+        compose.onNodeWithText("Share").assertExists() // sharing itself needs real paths: FileProvider doesn't work in tests on Windows
+        openBundle(java.io.File(app.cacheDir, "send/My palettes.brick")).use { b -> assertEquals(listOf("Castle", "Ship"), b.palettes.map { it.name }) }
+    }
+
+    @Test fun one_palette_is_sent_from_its_page() {
+        show()
+        compose.onNodeWithText("Ship").performClick()
+        compose.settle { compose.onAllNodesWithText("Send to PC").fetchSemanticsNodes().isNotEmpty() }
+        compose.settle { compose.onAllNodesWithText("3002").fetchSemanticsNodes().isNotEmpty() } // the button waits for the parts
+        compose.onNodeWithText("Send to PC").performClick()
+        compose.settle { compose.onAllNodesWithText("Ship.brick").fetchSemanticsNodes().isNotEmpty() }
     }
 }

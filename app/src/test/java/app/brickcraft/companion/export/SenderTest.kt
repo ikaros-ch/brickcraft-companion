@@ -1,0 +1,61 @@
+package app.brickcraft.companion.export
+
+import androidx.test.core.app.ApplicationProvider
+import app.brickcraft.companion.App
+import app.brickcraft.companion.bundle.BundleFile
+import app.brickcraft.companion.bundle.openBundle
+import app.brickcraft.companion.data.Dest
+import app.brickcraft.companion.net.PartLine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class SenderTest {
+    private val app get() = ApplicationProvider.getApplicationContext<App>()
+    private var time = 1_800_000_000_000L
+    private fun sender() = Sender(app, app.repo) { time += 1000; time }
+    private suspend fun add(palette: String, part: String) = app.repo.add(listOf(Dest.NewPalette(palette)), PartLine(part, "Part", "Red", 1, null))
+    private suspend fun palette(name: String) = app.repo.palettes().first().first { it.name == name }
+    private fun <T> read(f: SendFile, use: (BundleFile) -> T) = openBundle(File(f.path)).use(use)
+
+    @Test fun sending_a_palette_again_brings_the_same_bundle_up_to_date() = runBlocking {
+        add("Castle", "3001"); val a = read(sender().palette(palette("Castle"))) { it.info }
+        app.repo.deletePalette(palette("Castle").id); add("Castle", "3002") // made anew
+        val s = sender().palette(palette("Castle")); val b = read(s) { it.info }
+        assertEquals(a.id, b.id); assertNotEquals(a.version, b.version); assertEquals("Castle.brick", File(s.path).name)
+        assertTrue(a.id, a.id.matches(Regex("companion-[0-9a-f]{8}-p[0-9a-f]{8}")))
+        add("Ship", "3001"); assertNotEquals(a.id, read(sender().palette(palette("Ship"))) { it.info.id })
+    }
+
+    @Test fun after_send_all_a_palette_of_it_brings_that_bundle_up_to_date() = runBlocking {
+        add("Castle", "3001"); add("Ship", "3002"); app.repo.createPalette("Empty")
+        val all = sender().palettes(); assertEquals(listOf("Castle", "Ship"), read(all) { b -> b.palettes.map { it.name } }); val id = read(all) { it.info.id }
+        // Closing the sheet sends nothing.
+        assertNotEquals(id, read(sender().palette(palette("Castle"))) { it.info.id })
+        sender().sent(all); add("Castle", "3003")
+        val again = sender().palette(palette("Castle")); assertEquals(id, read(again) { it.info.id }); assertTrue(again.together)
+        assertEquals(listOf("3001", "3003"), read(again) { b -> b.palettes.first { it.name == "Castle" }.parts.map { it.part }.sorted() })
+        // BrickCraft lists the palette of the bundle whose id comes first.
+        add("New", "3001"); val single = read(sender().palette(palette("New"))) { it.info.id }; assertTrue(id < single)
+    }
+
+    @Test fun the_collection_goes_with_its_counts() = runBlocking {
+        val f = sender().collection("Ikaros", listOf(PartLine("3001", "Brick", "Red", 3, null, "1-1"), PartLine("3001", "Brick", "Red", 2, null, "")))
+        assertEquals("Ikaros's collection.brick", File(f.path).name)
+        read(f) { b -> assertEquals("Ikaros's collection", b.palettes.single().name); assertEquals(5, b.palettes.single().parts.single().quantity) }
+    }
+
+    @Test fun the_list_of_ldraw_names_is_used() = runBlocking {
+        val f = sender().collection("I", listOf(PartLine("3001a", "Brick", "Red", 1, null), PartLine("61332", "Pin", "Black", 1, null)))
+        assertEquals(listOf("3001", "2780"), read(f) { b -> b.palettes.single().parts.map { it.part } })
+    }
+}

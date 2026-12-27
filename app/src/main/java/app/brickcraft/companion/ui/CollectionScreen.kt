@@ -36,8 +36,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.AnimatedContent
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -62,7 +60,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.brickcraft.companion.App
 import app.brickcraft.companion.data.Dest
-import app.brickcraft.companion.export.Exchange
 import app.brickcraft.companion.net.PartLine
 import kotlinx.coroutines.launch
 
@@ -89,7 +86,7 @@ fun CollectionScreen(app: App) {
     var open by remember { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf(setOf<String>()) }
     var action by remember { mutableStateOf<String?>(null) } // "delete" | "colour" | "palette"
-    val save = rememberSaver()
+    val send = rememberSend(app)
     val grouped = view == CollectionView.Sets
     fun show(v: CollectionView) { view = v; app.collectionView = v; category = null; selected = emptySet() }
 
@@ -161,7 +158,7 @@ fun CollectionScreen(app: App) {
             }
             FloatingAction("Send to PC", R.drawable.ic_share, visible = selected.isEmpty(), enabled = parts.isNotEmpty()) {
                 if (user.isBlank()) editing = true
-                else save("$user-collection.bcpack.json", Exchange.encode(listOf(collectionPaletteName(user) to parts)))
+                else send { it.collection(user, parts) }
             }
         }
     }
@@ -234,22 +231,4 @@ private fun StepButton(icon: Int, name: String, onClick: () -> Unit) {
         onClick, Modifier.pressScale(source).size(56.dp), shape = Bc.Corner, interactionSource = source,
         colors = IconButtonDefaults.filledIconButtonColors(containerColor = Bc.Raised, contentColor = Bc.Text),
     ) { Icon(painterResource(icon), name) }
-}
-
-fun collectionPaletteName(user: String) = "$user's collection"
-
-/** Lets the user pick where to save, then writes [text] there. */
-@Composable
-fun rememberSaver(): (name: String, text: String) -> Unit {
-    val context = LocalContext.current
-    var pending by remember { mutableStateOf<String?>(null) }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        val text = pending
-        if (uri != null && text != null) {
-            context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
-            android.widget.Toast.makeText(context, "Saved. Copy it to your PC, then BrickCraft: File > Import > Palettes.", android.widget.Toast.LENGTH_LONG).show()
-        }
-        pending = null
-    }
-    return { name, text -> pending = text; launcher.launch(name) }
 }

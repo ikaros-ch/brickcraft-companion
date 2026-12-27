@@ -1,7 +1,7 @@
 # Brickcraft exchange file (`*.bcpack.json`)
 
-One JSON file moves data between the PC BrickCraft and the Android companion, in both directions
-(share sheet / file picker on Android; menu + MCP tool on the PC).
+One JSON file moves palettes and custom parts from the PC BrickCraft to the Android companion
+(menu + MCP tool on the PC; file picker on Android). Up to 0.6.1 the companion wrote it too; since 0.7.0 it sends `.brick` files.
 
 ```json
 {

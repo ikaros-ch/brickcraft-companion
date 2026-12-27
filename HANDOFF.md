@@ -12,7 +12,7 @@ and swaps palettes and custom parts with the PC BrickCraft (Rust CAD) through a 
 |---|---|
 | Scan | Camera -> **crop box** -> Brickognize identifies (Part / Set / Minifig) -> pick match -> choose destinations (collection and/or palettes), colour (**Likely colours** chips: the part's real colours ranked by the photo, best pre-filled), quantity. After adding it goes back to the camera |
 | Search | Lookup by part or set number (database first, API fallback). Adding a part suggests its colours, most common first. Set: **Add all to collection** (one click) or **Choose parts...** (tick parts, pick destinations); the collection remembers which set they came from |
-| Collection | Grid of tiles: picture, code, `Nx` count. **Group by set** (remembered) shows sections per set added from, loose parts last. **Categories** (remembered) shows BrickCraft's part categories as tiles; open one to see its parts. The sort icon orders parts by number, name, colour, category or count (remembered). Tap a tile to change quantity or remove; **long press** to select several: Delete / Colour / To palette (All, Done, Back clears). **Send to PC** exports the palette `"<name>'s collection"` |
+| Collection | Grid of tiles: picture, code, `Nx` count. **Group by set** (remembered) shows sections per set added from, loose parts last. **Categories** (remembered) shows BrickCraft's part categories as tiles; open one to see its parts. The sort icon orders parts by number, name, colour, category or count (remembered). Tap a tile to change quantity or remove; **long press** to select several: Delete / Colour / To palette (All, Done, Back clears). **Send to PC** makes a `.brick` with the palette `"<name>'s collection"` |
 | Palettes | Named groups of parts (no quantities). Fill from collection, photos or search. Long press palettes to delete several; inside one, long press parts: Remove / Colour / Copy to / Move to. Send one / all to PC. **Import from PC** brings palettes and custom parts. "Custom parts from the PC" list lets you add them to collection/palettes |
 | More | Links to the BrickCraft website, its 3D viewer and the Stud.io parts page; **Settings** |
 | More > Bundles | Install `.brick` bundles (BrickCraft's `BUNDLES.md`, a file, a GitHub link), update, remove; shows how far learning is |
@@ -31,8 +31,8 @@ Look (0.5.0): black, dark azure `#1498D7` for what is selected and ordinary acti
 - Internet for Brickognize and Rebrickable.
 
 ## PC <-> phone exchange
-One file, `*.bcpack.json`, both ways. Spec: [docs/exchange-format.md](docs/exchange-format.md).
-- Phone -> PC: Send to PC saves the file (system file picker); copy it to the PC, then BrickCraft **File > Import > Palettes and custom parts**.
+Phone to PC: `.brick` (`export/BrickFile`, `export/Sender`; decisions in [the plan](docs/superpowers/plans/2026-12-27-brick-export.md)). PC to phone: `*.bcpack.json`, spec: [docs/exchange-format.md](docs/exchange-format.md). `assets/ldraw-names.txt` has LDraw's names for parts Rebrickable numbers differently; `tools/ldraw_names.py` makes it.
+- Phone -> PC: Send to PC saves or shares the file; open it on the PC with BrickCraft 5.4.0 or later. To test without touching your own setup: set `BRICKCRAFT_DATA_DIR`, `APPDATA` and `LOCALAPPDATA` to empty folders and run `brickcraft --install-brick <file>`.
 - PC -> phone: BrickCraft **File > Export As > Palettes and custom parts**, copy to phone, **Import from PC**.
 - PC side lives in the BrickCraft repo on branch `worktree-agent-af3368595f5635414` (commit `7203b36`; also merged to the local `main` there, unpushed). Rebuild the PC app from it for the menu entries. MCP tools: `exchange_import`, `exchange_export`.
 - PC palettes keep only part file names: colours and quantities do not survive the trip to the PC. The PC does not export icons for custom parts.

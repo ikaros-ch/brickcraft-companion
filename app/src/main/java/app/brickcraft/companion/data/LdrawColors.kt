@@ -11,6 +11,22 @@ val ldrawColors: Map<Int, LdrawColor> by lazy {
     }.associateBy { it.code }
 }
 
+private fun plain(name: String) = name.lowercase().replace('_', ' ').replace('-', ' ').replace("grey", "gray").split(' ').filter { it.isNotEmpty() }.joinToString(" ")
+
+private val byName: Map<String, Int> by lazy {
+    HashMap<String, Int>().apply {
+        ldrawColors.values.sortedByDescending { it.code }.forEach { put(plain(it.name), it.code) }
+        // What Rebrickable calls some of them.
+        putAll(mapOf(
+            "light nougat" to 78, "nougat" to 92, "medium nougat" to 84, "light brown" to 86, "royal blue" to 89, "medium bluish violet" to 112,
+            "trans brown" to 40, "trans very lt blue" to 43, "pearl sand blue" to 137, "speckle dbgray silver" to 76,
+        ))
+    }
+}
+
+/** LDraw's number for a colour as Rebrickable names it; null when LDraw has none. */
+fun ldrawCodeOf(name: String): Int? = byName[plain(name)]
+
 private const val TABLE = """
 0 05131D - Black
 1 0055BF - Blue

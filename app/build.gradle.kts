@@ -20,8 +20,8 @@ android {
         applicationId = "app.brickcraft.companion"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "0.6.1"
+        versionCode = 11
+        versionName = "0.7.0"
         // Phones only: the library for the image model is big, and comes once for every kind of processor.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         buildConfigField("String", "REBRICKABLE_KEY", "\"${local.getProperty("REBRICKABLE_KEY", "")}\"")

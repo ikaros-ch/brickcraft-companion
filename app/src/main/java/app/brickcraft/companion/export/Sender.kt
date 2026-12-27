@@ -1,0 +1,56 @@
+package app.brickcraft.companion.export
+
+import android.content.Context
+import app.brickcraft.companion.data.CollectionRepository
+import app.brickcraft.companion.data.PaletteSummary
+import app.brickcraft.companion.net.PartLine
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.security.MessageDigest
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+import java.util.UUID
+
+/** A `.brick` ready to be saved or shared. [together]: it has all [palettes], not just the one that was asked for. */
+data class SendFile(val path: String, val palettes: List<String>, val parts: List<String>, val together: Boolean)
+
+/**
+ * Makes the `.brick` files for the PC. Sending something again replaces what the PC has of it, so ids stay the same and the version rises.
+ * Of two palettes with one name BrickCraft lists the one whose bundle's id comes first, however old. So "all" sorts before "p…", and a palette
+ * that went with all others the last time goes with them again.
+ */
+class Sender(private val context: Context, private val repo: CollectionRepository, private val now: () -> Long = System::currentTimeMillis) {
+    private val prefs = context.getSharedPreferences("send", Context.MODE_PRIVATE)
+    /** Keeps the bundles of two phones apart. */
+    private val phone: String get() = prefs.getString("phone", null) ?: UUID.randomUUID().toString().take(8).also { prefs.edit().putString("phone", it).apply() }
+
+    suspend fun collection(user: String, parts: List<PartLine>): SendFile = "$user's collection".let { make("collection", it, listOf(PaletteToSend(it, parts, counts = true)), false) }
+
+    suspend fun palettes(): SendFile =
+        make("all", "My palettes", repo.palettes().first().map { PaletteToSend(it.name, repo.paletteParts(it.id).first(), counts = false) }, true)
+
+    suspend fun palette(p: PaletteSummary): SendFile =
+        if (p.name.lowercase() in prefs.getStringSet("together", null).orEmpty()) palettes()
+        else make("p" + hash(p.name.lowercase()), p.name, listOf(PaletteToSend(p.name, repo.paletteParts(p.id).first(), counts = false)), false)
+
+    /** [f] was saved or shared. */
+    fun sent(f: SendFile) { if (f.together) prefs.edit().putStringSet("together", f.palettes.map { it.lowercase() }.toSet()).apply() }
+
+    private suspend fun make(what: String, name: String, palettes: List<PaletteToSend>, together: Boolean) = withContext(Dispatchers.IO) {
+        val dir = File(context.cacheDir, "send"); val time = now()
+        dir.listFiles().orEmpty().filter { time - it.lastModified() > 3_600_000 }.forEach { it.delete() } // a younger one may still be on its way
+        dir.mkdirs()
+        val version = SimpleDateFormat("yyyy.M.d.HHmmss", Locale.ROOT).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(time))
+        val ldraw = context.assets.open("ldraw-names.txt").bufferedReader().useLines { l -> l.filter { ' ' in it }.associate { it.substringBefore(' ') to it.substringAfter(' ') } }
+        val file = File(dir, safeFileName(name) + ".brick")
+        file.outputStream().buffered().use { writeBrick(it, "companion-$phone-$what", name, version, palettes, ldraw) }
+        val full = palettes.filter { it.parts.isNotEmpty() }
+        SendFile(file.absolutePath, full.map { it.name }, full.flatMap { p -> p.parts.map { it.partNum } }.distinct(), together)
+    }
+
+    private fun hash(s: String) = MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).take(4).joinToString("") { "%02x".format(it) }
+}

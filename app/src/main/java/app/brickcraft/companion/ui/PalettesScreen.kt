@@ -67,7 +67,7 @@ fun PalettesScreen(app: App) {
     var naming by remember { mutableStateOf(false) }
     var chosen by remember { mutableStateOf(setOf<Long>()) }
     var deletingMany by remember { mutableStateOf(false) }
-    val save = rememberSaver()
+    val send = rememberSend(app)
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             val text = context.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }.orEmpty()
@@ -99,7 +99,7 @@ fun PalettesScreen(app: App) {
         }
         current != null -> {
             BackHandler { open = null }
-            PaletteDetail(app, current, onBack = { open = null }, send = save)
+            PaletteDetail(app, current, onBack = { open = null }, send = { send { it.palette(current) } })
         }
         loaded != null -> Column(Modifier.fillMaxSize()) { // the bar above the list, not on it
             BackHandler(chosen.isNotEmpty()) { chosen = emptySet() }
@@ -134,8 +134,8 @@ fun PalettesScreen(app: App) {
                         )
                     }
                 }
-                FloatingAction("Send all to PC", R.drawable.ic_share, visible = chosen.isEmpty(), enabled = palettes.isNotEmpty()) {
-                    scope.launch { save("palettes.bcpack.json", Exchange.encode(palettes.map { it.name to repo.paletteParts(it.id).first() })) }
+                FloatingAction("Send all to PC", R.drawable.ic_share, visible = chosen.isEmpty(), enabled = palettes.any { it.partCount > 0 }) {
+                    send { it.palettes() }
                 }
             }
         }
@@ -197,7 +197,7 @@ private fun PaletteRow(name: String, count: String?, on: Boolean, modifier: Modi
 }
 
 @Composable
-private fun PaletteDetail(app: App, palette: PaletteSummary, onBack: () -> Unit, send: (String, String) -> Unit) {
+private fun PaletteDetail(app: App, palette: PaletteSummary, onBack: () -> Unit, send: () -> Unit) {
     val repo = app.repo
     val loaded by remember(palette.id) { repo.paletteParts(palette.id) }.collectAsState(null)
     val parts = loaded.orEmpty()
@@ -235,7 +235,7 @@ private fun PaletteDetail(app: App, palette: PaletteSummary, onBack: () -> Unit,
                 onLongClick = { selected = selected + it.key() }, bottomRoom = FloatingRoom,
             ) { p -> if (selected.isNotEmpty()) selected = selected.toggle(p) else removing = p }
             FloatingAction("Send to PC", R.drawable.ic_share, visible = selected.isEmpty(), enabled = parts.isNotEmpty()) {
-                send("${palette.name}.bcpack.json", Exchange.encode(listOf(palette.name to parts)))
+                send()
             }
         }
     }
