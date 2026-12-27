@@ -16,13 +16,16 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Button
+import androidx.compose.material3.Button as RoundButton
+import androidx.compose.material3.OutlinedButton as RoundOutlinedButton
+import androidx.compose.material3.TextButton as RoundTextButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,11 +56,28 @@ fun ScreenTitle(text: String, subtitle: String? = null, onBack: (() -> Unit)? = 
     }
 }
 
+/** Material's buttons with a brick's corners: Material has no theme setting for their round ends. */
+@Composable
+fun Button(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    RoundButton(onClick, modifier.pressScale(source), enabled, shape = Bc.Corner, interactionSource = source, content = content)
+}
+
+@Composable
+fun OutlinedButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    RoundOutlinedButton(onClick, modifier.pressScale(source), enabled, shape = Bc.Corner, interactionSource = source, content = content)
+}
+
+@Composable
+fun TextButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) =
+    RoundTextButton(onClick, modifier, enabled, shape = Bc.Corner, content = content)
+
 /** The one main action of a screen: brick red. */
 @Composable
 fun MainButton(text: String, icon: Int? = null, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
-    Button(
+    RoundButton(
         onClick, modifier.pressScale(source).heightIn(min = 52.dp), enabled, shape = Bc.Corner, interactionSource = source,
         colors = ButtonDefaults.buttonColors(containerColor = Bc.Red, contentColor = Color.White, disabledContainerColor = Bc.Raised, disabledContentColor = Bc.Dim),
     ) {

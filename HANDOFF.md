@@ -12,16 +12,21 @@ and swaps palettes and custom parts with the PC BrickCraft (Rust CAD) through a 
 |---|---|
 | Scan | Camera -> **crop box** -> Brickognize identifies (Part / Set / Minifig) -> pick match -> choose destinations (collection and/or palettes), colour (**Likely colours** chips: the part's real colours ranked by the photo, best pre-filled), quantity. After adding it goes back to the camera |
 | Search | Lookup by part or set number (database first, API fallback). Adding a part suggests its colours, most common first. Set: **Add all to collection** (one click) or **Choose parts...** (tick parts, pick destinations); the collection remembers which set they came from |
-| Collection | Grid of tiles: picture, code, `Nx` count. **Group by set** (remembered) shows sections per set added from, loose parts last. Tap a tile to change quantity or remove; **long press** to select several: Delete / Colour / To palette (All, Done, Back clears). **Send to PC** exports the palette `"<name>'s collection"` |
+| Collection | Grid of tiles: picture, code, `Nx` count. **Group by set** (remembered) shows sections per set added from, loose parts last. **Categories** (remembered) shows BrickCraft's part categories as tiles; open one to see its parts. The sort icon orders parts by number, name, colour, category or count (remembered). Tap a tile to change quantity or remove; **long press** to select several: Delete / Colour / To palette (All, Done, Back clears). **Send to PC** exports the palette `"<name>'s collection"` |
 | Palettes | Named groups of parts (no quantities). Fill from collection, photos or search. Long press palettes to delete several; inside one, long press parts: Remove / Colour / Copy to / Move to. Send one / all to PC. **Import from PC** brings palettes and custom parts. "Custom parts from the PC" list lets you add them to collection/palettes |
-| Settings | **Parts database**: download Rebrickable's CSVs, build a local SQLite file, update, delete, choose/move its folder (private storage, shared storage, SD card). **Rebrickable API key** (optional with the database). **About**: repo link and **Check for updates** (GitHub `releases/latest`, offers the APK). First launch shows a setup screen asking for one of the two (or skip). |
+| More | Links to the BrickCraft website, its 3D viewer and the Stud.io parts page; **Settings** |
+| More > Settings | **Parts database**: download Rebrickable's CSVs, build a local SQLite file, update, delete, choose/move its folder (private storage, shared storage, SD card). **Rebrickable API key** (optional with the database). **About**: repo link and **Check for updates** (GitHub `releases/latest`, offers the APK). First launch shows a setup screen asking for one of the two (or skip). |
 
 Full screen (immersive): the status and navigation bars are hidden and come back for a moment on a swipe from the edge; the header draws under the camera cutout.
 
-Look: dark, IBM Plex Sans, BrickCraft blue accent (`Bc` object in `ui/Theme.kt`), wordmark header, pill tabs.
+Look (0.5.0): black, dark azure `#1498D7` for what is selected and ordinary actions (black text on it), brick red `#B40000` for the one main action of a screen, IBM Plex Sans with narrow bold titles, 4 dp brick corners. Bottom bar with a small brick under the chosen tab; panels slide up from the bottom; springy movement (`Bc.spring()`). Everything is in `ui/Theme.kt` and `ui/Components.kt`.
+- `Button`, `OutlinedButton` and `TextButton` come from `ui/Components.kt`, not from Material (whose ends are always round): don't import Material's.
+- `ui/AppShell.kt` holds the tabs and first-launch setup, `ui/BrickNavBar.kt` the bar, `ui/Sheet.kt` the sliding panels (`BcSheet`), `ui/PartGrid.kt` the tiles.
+- `data/PartCategory.kt` finds a part's category from its **name** (the PC reads Stud.io's own files, which a phone lacks). Checked against Stud.io's list on 2026-12-27: 97.7% of 12,205 undecorated parts agree. `data/PartSort.kt` holds the orders.
+- Robolectric's touches don't reach a sheet's window: tests press buttons there with `tap()` (`ui/ComposeSettle.kt`).
 
 ## Needs setup
-- **Parts lookup**: first launch asks: download the database (Settings tab, ~16 MB download, ~64 MB database) or paste a Rebrickable key (or `REBRICKABLE_KEY=` in `local.properties` as a build-time fallback). Lookups use the database first and fall back to the API (if a key is set) for numbers the database lacks. Without either, Search and imported-part pictures do not work; Scan does.
+- **Parts lookup**: first launch asks: download the database (More > Settings, ~16 MB download, ~64 MB database) or paste a Rebrickable key (or `REBRICKABLE_KEY=` in `local.properties` as a build-time fallback). Lookups use the database first and fall back to the API (if a key is set) for numbers the database lacks. Without either, Search and imported-part pictures do not work; Scan does.
 - Internet for Brickognize and Rebrickable.
 
 ## PC <-> phone exchange
@@ -56,6 +61,7 @@ Emulator note: `adb push` from Git Bash needs `MSYS_NO_PATHCONV=1` for `/sdcard`
 - v0.3.1: Scan goes back to the camera after adding a match (was stuck on "Tap the right match"); covered by Compose UI tests under Robolectric (`ScanScreenTest`).
 - v0.4.0 (118 tests): Compose UI tests for Collection selection/grouping, palette list selection (incl. a check that the selection bar sits above the list: it was drawn over it), the add dialog's colour chips (late suggestions fill the field, typing or a tapped chip is never replaced); pure tests for `rankColors`; catalog schema-2 upgrade; GitHub update check (MockWebServer).
 - On the A55 (v0.4.0): upgrade from a 0.3.x database rebuilt itself in under a minute while search kept working; 3001 suggests Black (1121 sets) / White (1099 sets); Falcon grouped under its set; long press, All, Delete (672 parts at once), recolour, palette copy/remove/delete; dialogs keep the bars hidden. Check for updates was tried on the A55 while the build was still numbered 0.3.1 against GitHub's v0.3.1: "You have the latest version (0.3.1)". The "Download x.y.z" path is only tested with MockWebServer.
+- **0.5.0, not yet checked on a phone or emulator**: touches inside the sliding panels, the hidden system bars while one is open, the keyboard over them, the new camera view and shutter, updating over 0.4.0 with data. The database did not change. (The Pixel 8 emulator needs AMD SVM switched on in the build PC's BIOS.)
 - **Never verified**: colour ranking on real photos (needs a real scan), a real Rebrickable search with a valid key, set add-all against the real API, the phone <-> PC round trip against the PC app.
 
 ## Offline database notes (v0.3.0, schema 2 since v0.4.0)
