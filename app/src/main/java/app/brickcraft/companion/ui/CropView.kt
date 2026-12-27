@@ -1,5 +1,7 @@
 package app.brickcraft.companion.ui
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -7,7 +9,6 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,6 +32,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** Drag the corners (or the whole box) round the part; "Identify" returns just that area. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CropView(bitmap: Bitmap, onDone: (Bitmap) -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier) {
     var box by remember { mutableStateOf(IntSize.Zero) }
@@ -84,7 +86,7 @@ fun CropView(bitmap: Bitmap, onDone: (Bitmap) -> Unit, onCancel: () -> Unit, mod
             }
         }
         Text("Drag a corner to resize the box, drag inside it to move. Keep only the piece inside.")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { onDone(cropBitmap(bitmap, crop, origin, scale)) }) { Text("Identify") }
             OutlinedButton(onClick = { onDone(bitmap) }) { Text("Use whole photo") }
             OutlinedButton(onClick = onCancel) { Text("Retake") }

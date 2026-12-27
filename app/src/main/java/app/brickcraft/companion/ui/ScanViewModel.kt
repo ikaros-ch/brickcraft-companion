@@ -1,5 +1,6 @@
 package app.brickcraft.companion.ui
 
+import kotlinx.coroutines.ensureActive
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.brickcraft.companion.net.BrickognizeClient
@@ -58,11 +59,13 @@ class ScanViewModel(private val client: BrickognizeClient) : ViewModel() {
         job?.cancel()
         _state.value = ScanState.Loading
         job = viewModelScope.launch {
-            _state.value = try {
+            val result = try {
                 client.identify(jpeg, kind).let { if (it.isEmpty()) ScanState.NoMatch else ScanState.Results(it, kind) }
             } catch (e: NoConnectionException) {
                 ScanState.NoConnection
             }
+            ensureActive() // cancelled meanwhile: the screen is already about something else
+            _state.value = result
         }
     }
 }

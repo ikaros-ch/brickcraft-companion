@@ -150,4 +150,9 @@ class CollectionScreenTest {
         compose.settle { compose.onAllNodesWithText("Scan or search a part or set to add it here.").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Send to PC").assertIsNotEnabled()
     }
+
+    @Test fun the_screen_says_how_to_select() {
+        show()
+        compose.onNodeWithText("Long press to select", substring = true).assertExists()
+    }
 }

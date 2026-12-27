@@ -98,7 +98,7 @@ fun ScanScreen(vm: ScanViewModel, repo: CollectionRepository, rebrickable: LegoS
     }
     when (val s = state) {
         ScanState.Idle -> CameraCapture(onJpeg = vm::onPhoto, between = kinds)
-        is ScanState.Crop -> Column(Modifier.fillMaxSize().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        is ScanState.Crop -> Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val bmp = remember(s.jpeg) { BitmapFactory.decodeByteArray(s.jpeg, 0, s.jpeg.size) }
             CropView(bmp, onCancel = vm::clear, modifier = Modifier.weight(1f).fillMaxWidth(), onDone = { cropped ->
                 val out = ByteArrayOutputStream().also { cropped.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()

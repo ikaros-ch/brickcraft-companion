@@ -78,11 +78,13 @@ class CollectionRepository(private val dao: CollectionDao, private val now: () -
         }
     }
 
-    suspend fun addAll(dests: Collection<Dest>, lines: List<PartLine>, from: SetRef? = null) {
-        // resolve "new palette" once so all lines land in the same palette
-        val resolved = dests.map { if (it is Dest.NewPalette) Dest.Palette(createPalette(it.name)) else it }
-        lines.forEach { add(resolved, it, from) }
-    }
+    /** Adds all [lines] to every destination, or none of them when it cannot finish. */
+    suspend fun addAll(dests: Collection<Dest>, lines: List<PartLine>, from: SetRef? = null) = dao.addAll(
+        if (Dest.Collection in dests) lines.map { CollectionPartEntity(it.partNum, it.colorName, it.name, it.quantity, it.imageUrl, from?.setNum ?: "") } else emptyList(),
+        from?.let { OwnedSetEntity(it.setNum, it.name, it.imageUrl, now()) },
+        dests.filterIsInstance<Dest.Palette>().map { it.id }, dests.filterIsInstance<Dest.NewPalette>().map { it.name.trim() },
+        lines.map { PalettePartEntity(0, it.partNum, it.colorName, it.name, it.imageUrl) },
+    )
 
     // --- custom parts from the PC ---
     fun customParts(): Flow<List<CustomPartEntity>> = dao.customParts()

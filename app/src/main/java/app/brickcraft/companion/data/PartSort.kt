@@ -10,29 +10,25 @@ enum class PartSort(val label: String) {
     Number("Part number"), Name("Name"), Colour("Colour"), Category("Category"), Most("Most pieces"), Fewest("Fewest pieces");
 
     fun apply(parts: List<PartLine>): List<PartLine> {
-        val byNumber = compareBy<PartLine, String>(natural) { it.partNum }.thenBy { it.colorName }
+        val number = parts.associate { it.partNum to naturalKey(it.partNum) }
+        val byNumber = compareBy<PartLine>({ number[it.partNum] }, { it.colorName })
+        fun names() = parts.associate { it.name to naturalKey(it.name) }.let { keys -> compareBy<PartLine> { keys[it.name] } }
         return when (this) {
             Number -> parts.sortedWith(byNumber)
-            Name -> parts.sortedWith(compareBy<PartLine, String>(natural) { it.name }.then(byNumber))
+            Name -> parts.sortedWith(names().then(byNumber))
             Colour -> parts.sortedWith(compareBy<PartLine>({ it.colorName.isBlank() }, { it.colorName.lowercase() }).then(byNumber))
-            Category -> {
-                val place = parts.map { it.name }.distinct().associateWith { CATEGORIES.indexOf(categoryOf(it)) }
-                parts.sortedWith(compareBy<PartLine> { place.getValue(it.name) }.thenBy(natural) { it.name }.then(byNumber))
-            }
+            Category -> parts.sortedWith(compareBy<PartLine> { place[categoryOf(it)] }.then(names()).then(byNumber))
             Most -> parts.sortedWith(compareByDescending<PartLine> { it.quantity }.then(byNumber))
             Fewest -> parts.sortedWith(compareBy<PartLine> { it.quantity }.then(byNumber))
         }
     }
 }
 
-private val pieces = Regex("\\d+|\\D+")
+private val place = CATEGORIES.withIndex().associate { (i, name) -> name to i }
+private val digits = Regex("\\d+")
 
-/** Text order in which numbers count as numbers: "Plate 2 x 4" before "Plate 2 x 10", "3001" before "10201". */
-val natural: Comparator<String> = Comparator { a, b ->
-    val x = pieces.findAll(a.lowercase()).map { it.value }.toList()
-    val y = pieces.findAll(b.lowercase()).map { it.value }.toList()
-    x.zip(y).firstNotNullOfOrNull { (p, q) ->
-        val c = if (p[0].isDigit() && q[0].isDigit()) p.toBigInteger().compareTo(q.toBigInteger()) else p.compareTo(q)
-        c.takeIf { it != 0 }
-    } ?: x.size.compareTo(y.size)
+/** Text to sort by so that numbers count as numbers ("2 x 4" before "2 x 10"): each number starts with its length. */
+private fun naturalKey(text: String): String = digits.replace(text.lowercase()) { m ->
+    val n = m.value.trimStart('0').ifEmpty { "0" }
+    "0" + Char(n.length) + n
 }

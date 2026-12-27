@@ -1,5 +1,6 @@
 package app.brickcraft.companion.ui
 
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
@@ -51,17 +52,19 @@ fun SearchScreen(vm: SearchViewModel, repo: CollectionRepository, onOpenSettings
     var query by rememberSaveable { mutableStateOf("") }
     var adding by remember { mutableStateOf<PartInfo?>(null) }
 
+    val keyboard = LocalSoftwareKeyboardController.current
+    fun find() { if (query.isNotBlank()) { keyboard?.hide(); vm.search(query) } } // the results need the room
     Column(Modifier.fillMaxSize()) {
         ScreenTitle("Find a part or set")
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedTextField(
                 query, { query = it }, label = { Text("Part number (3001) or set number (75192)") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { if (query.isNotBlank()) vm.search(query) }),
+                keyboardActions = KeyboardActions(onSearch = { find() }),
                 colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Bc.Raised, unfocusedContainerColor = Bc.Raised, unfocusedBorderColor = Color.Transparent),
                 modifier = Modifier.fillMaxWidth(),
             )
-            Button(onClick = { vm.search(query) }, Modifier.heightIn(min = 52.dp), enabled = query.isNotBlank()) { Text("Search") }
+            Button(onClick = { find() }, Modifier.heightIn(min = 52.dp), enabled = query.isNotBlank()) { Text("Search") }
             when (val s = state) {
                 SearchState.Idle -> {}
                 SearchState.Loading -> { Text("Searching..."); LinearProgressIndicator(Modifier.fillMaxWidth(), trackColor = Bc.Raised) }

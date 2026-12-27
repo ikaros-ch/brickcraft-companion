@@ -1,5 +1,6 @@
 package app.brickcraft.companion.data
 
+import app.brickcraft.companion.net.PartLine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -29,5 +30,11 @@ class PartCategoryTest {
         listOf("Brick 1 x 1", "Hose, Rigid", "Dragon Head", "Fabuland Roof", "Torso Jacket", "Boat, Hull", "Hinge Brick 1 x 2", "Dish 4 x 4", "???")
             .forEach { assertTrue(it, categoryOf(it) in CATEGORIES) }
         assertEquals(CATEGORIES.size, CATEGORIES.toSet().size)
+    }
+
+    @Test fun a_scanned_minifig_is_a_minifig_whatever_its_name() {
+        val figs = listOf("Darth Vader", "Batman - Black Suit", "Shark Suit Guy").map { PartLine("sw0001", it, "Minifig", 1, null) }
+        figs.forEach { assertEquals(it.name, "Minifig", categoryOf(it)) }
+        assertTrue("Minifig" in CATEGORIES)
     }
 }

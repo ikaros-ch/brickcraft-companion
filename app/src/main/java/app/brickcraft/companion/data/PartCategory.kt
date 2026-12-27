@@ -1,6 +1,8 @@
 package app.brickcraft.companion.data
 
 const val OTHER_CATEGORY = "Other"
+/** Whole minifigs, as they come from a scan. */
+private const val MINIFIG = "Minifig"
 
 /**
  * BrickCraft's part categories, in the order of its parts panel. The PC takes them from Stud.io's own files, which a
@@ -61,12 +63,20 @@ val CATEGORIES = listOf(
     "Brick", "Brick, Round", "Brick, Modified", "Slope", "Slope, Curved", "Plate", "Plate, Round", "Plate, Modified",
     "Tile", "Tile, Round", "Tile, Modified", "Panel", "Cylinder", "Bar", "Dish", "Hinge", "Baseplate",
     "Technic", "Technic, Linker", "Technic, Functional", "Buildable Figure", "Building", "Door & Window", "Windscreen",
-    "Vehicle - Land", "Vehicle - Air & Sea", "Functional", "Object", "Minifig, Head", "Minifig, Body", "Minifig, Legs",
+    "Vehicle - Land", "Vehicle - Air & Sea", "Functional", "Object", MINIFIG, "Minifig, Head", "Minifig, Body", "Minifig, Legs",
     "Minifig Accessories", "Animal", "Plant", "Electric", "Flexible", "Retired & Miscellaneous", OTHER_CATEGORY,
 )
 
 /** The category of a part, from its name: "Plate Round 1 x 1" and "Plate, Round 1 x 1" are both "Plate, Round". */
-fun categoryOf(name: String): String {
-    val words = name.lowercase().replace(",", " ").replace(Regex("\\s+"), " ").trim() + " "
-    return rules.firstOrNull { (_, starts) -> starts.any { words.startsWith("$it ") } }?.first ?: OTHER_CATEGORY
+fun categoryOf(name: String): String = known.getOrPut(name) {
+    val words = name.lowercase().replace(",", " ").replace(spaces, " ").trim() + " "
+    rules.firstOrNull { (_, starts) -> starts.any { words.startsWith("$it ") } }?.first ?: OTHER_CATEGORY
 }
+
+private val spaces = Regex("\\s+")
+/** Every name is worked out once: the collection asks again after each change. */
+private val known = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+/** The category of [part]; a whole scanned minifig has its character's name, so its "colour" tells. */
+fun categoryOf(part: app.brickcraft.companion.net.PartLine): String =
+    if (part.colorName == MINIFIG) MINIFIG else categoryOf(part.name)

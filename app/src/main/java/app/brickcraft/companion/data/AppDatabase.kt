@@ -99,6 +99,14 @@ abstract class CollectionDao {
         upsertPart(if (old == null) part else part.copy(quantity = old.quantity + part.quantity, imageUrl = part.imageUrl ?: old.imageUrl))
     }
 
+    /** Everything or nothing: parts for the collection (with the [set] they came from) and for palettes, new ones included. */
+    @Transaction
+    open suspend fun addAll(collection: List<CollectionPartEntity>, set: OwnedSetEntity?, palettes: List<Long>, newPalettes: List<String>, parts: List<PalettePartEntity>) {
+        if (set != null && collection.isNotEmpty()) insertSet(set)
+        collection.forEach { addOrMerge(it) }
+        (palettes + newPalettes.map { getOrCreatePalette(it) }).forEach { id -> parts.forEach { insertPalettePart(it.copy(paletteId = id)) } }
+    }
+
     /**
      * Changes the count of one row ([setNum] given) or of the part + colour as a whole ([setNum] null):
      * more pieces become loose pieces; fewer are taken from the loose pieces first, then from the sets.

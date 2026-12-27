@@ -93,8 +93,9 @@ fun CollectionScreen(app: App) {
     val grouped = view == CollectionView.Sets
     fun show(v: CollectionView) { view = v; app.collectionView = v; category = null; selected = emptySet() }
 
-    val categories = remember(parts, sort) {
-        val by = sort.apply(parts).groupBy { categoryOf(it.name) }
+    val sorted = remember(loaded, sort) { sort.apply(parts) }
+    val categories = remember(sorted, view) {
+        val by = if (view == CollectionView.Categories) sorted.groupBy { categoryOf(it) } else emptyMap()
         CATEGORIES.mapNotNull { name -> by[name]?.let { CategoryGroup(name, it) } }
     }
     val current = if (view == CollectionView.Categories) categories.firstOrNull { it.name == category } else null
@@ -109,7 +110,7 @@ fun CollectionScreen(app: App) {
                 GridSection(g.set?.name ?: "Loose parts", if (g.set != null) "${g.set.setNum} · ${plural(n, "piece")}" else "Added one by one · ${plural(n, "piece")}", sort.apply(g.parts))
             }
             CollectionView.Categories -> listOf(GridSection(null, null, current?.parts.orEmpty()))
-            CollectionView.All -> listOf(GridSection(null, null, sort.apply(parts)))
+            CollectionView.All -> listOf(GridSection(null, null, sorted))
         }
     }
     val shown = sections.flatMap { it.parts }
@@ -125,7 +126,7 @@ fun CollectionScreen(app: App) {
         val counted = current?.parts ?: parts
         ScreenTitle(
             current?.name ?: "Collection",
-            if (loaded == null) null else "${plural(counted.size, "kind")}, ${plural(counted.sumOf { it.quantity }, "piece")}",
+            if (loaded == null) null else "${plural(counted.size, "kind")}, ${plural(counted.sumOf { it.quantity }, "piece")}" + if (counted.isNotEmpty() && selected.isEmpty()) ". Long press to select." else "",
             onBack = if (current != null) ({ category = null; selected = emptySet() }) else null,
         ) { SortButton(sort) { sort = it; app.collectionSort = it; partsPlace.requestScrollToItem(0) } }
         BarSwitch(selected.isNotEmpty(), bar = {

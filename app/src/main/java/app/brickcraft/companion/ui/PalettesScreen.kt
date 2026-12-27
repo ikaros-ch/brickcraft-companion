@@ -171,7 +171,7 @@ private fun PaletteDetail(app: App, palette: PaletteSummary, onBack: () -> Unit,
     LaunchedEffect(parts) { val keys = parts.map { it.key() }.toSet(); selected = selected.filter { it in keys }.toSet() }
     BackHandler(selected.isNotEmpty()) { selected = emptySet() }
     Column(Modifier.fillMaxSize()) {
-        ScreenTitle(palette.name, if (loaded == null) null else plural(parts.size, "part"), onBack)
+        ScreenTitle(palette.name, if (loaded == null) null else plural(parts.size, "part") + if (parts.isNotEmpty() && selected.isEmpty()) ". Long press to select." else "", onBack)
         BarSwitch(selected.isNotEmpty(), bar = {
             SelectionBar(picked.size, onAll = { selected = parts.map { it.key() }.toSet() }, onDone = { selected = emptySet() }) {
                 OutlinedButton(onClick = { action = "remove" }) { Text("Remove") }

@@ -1,5 +1,8 @@
 package app.brickcraft.companion.ui
 
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -139,5 +142,30 @@ class ScanScreenTest {
         compose.onNodeWithText("Cancel").performClick()
         compose.waitForIdle()
         assertEquals(ScanState.Idle, vm.state.value)
+    }
+
+    @Config(sdk = [34], qualifiers = "w360dp-h740dp")
+    @Test fun the_crop_buttons_keep_a_margin_and_fit_a_narrow_phone() {
+        val vm = ScanViewModel(BrickognizeClient(server.url("/").toString().trimEnd('/')))
+        vm.onPhoto(byteArrayOf(1))
+        compose.setContent { BrickcraftTheme { ScanScreen(vm, repo, lookup, onSearchByNumber = {}) } }
+        assertTrue(compose.onNodeWithText("Identify").getUnclippedBoundsInRoot().left >= 16.dp)
+        val retake = compose.onNodeWithText("Retake").getUnclippedBoundsInRoot()
+        assertTrue("$retake", retake.right <= 344.dp)
+    }
+
+    @Test fun a_cancelled_scan_that_fails_later_does_not_disturb_the_next_photo() {
+        val hold = java.util.concurrent.CountDownLatch(1)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse { hold.await(); return MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.DISCONNECT_AFTER_REQUEST) }
+        }
+        val vm = ScanViewModel(BrickognizeClient(server.url("/").toString().trimEnd('/')))
+        vm.onCropped(byteArrayOf(1), "Red")
+        server.takeRequest()
+        vm.clear()
+        vm.onPhoto(byteArrayOf(2))
+        hold.countDown()
+        repeat(20) { Thread.sleep(50); ShadowLooper.idleMainLooper() } // the old request fails now
+        assertTrue("${vm.state.value}", vm.state.value is ScanState.Crop)
     }
 }

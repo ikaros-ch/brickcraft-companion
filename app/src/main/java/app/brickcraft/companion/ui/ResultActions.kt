@@ -1,5 +1,7 @@
 package app.brickcraft.companion.ui
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.NonCancellable
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -154,16 +156,21 @@ fun SetActions(set: SetRef, palettes: List<PaletteSummary>, repo: CollectionRepo
     fun run(block: suspend () -> Unit) = scope.launch {
         try { block() } catch (e: MissingKeyException) { toast(context, e.message ?: "Missing key") } catch (e: NoConnectionException) { toast(context, "No connection") }
     }
+    // Once begun, saving goes on and says so even when these buttons are scrolled away or the tab is left.
+    suspend fun save(dests: Collection<Dest>, parts: List<PartLine>, message: (Int) -> String) {
+        withContext(NonCancellable) { repo.addAll(dests, parts, from = set); toast(context, message(parts.sumOf { it.quantity })) }
+        onAdded()
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = {
-            run { val parts = load(); repo.addAll(listOf(Dest.Collection), parts, from = set); toast(context, "Added ${set.name} (${parts.sumOf { it.quantity }} pieces)"); onAdded() }
+            run { save(listOf(Dest.Collection), load()) { n -> "Added ${set.name} ($n pieces)" } }
         }) { Text("Add all to collection") }
         OutlinedButton(onClick = { run { choosing = load() } }) { Text("Choose parts...") }
     }
     choosing?.let { parts ->
         SetPicker(parts, palettes, onDismiss = { choosing = null }) { dests, picked ->
             choosing = null
-            run { repo.addAll(dests, picked, from = set); toast(context, "Added ${picked.sumOf { it.quantity }} pieces"); onAdded() }
+            run { save(dests, picked) { n -> "Added $n pieces" } }
         }
     }
 }

@@ -1,5 +1,8 @@
 package app.brickcraft.companion.ui
 
+import androidx.compose.foundation.layout.ime
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -85,7 +88,11 @@ fun AppShell(app: App) {
                 }
             }
         }
-        BrickNavBar(tab) { if (it == Tab.More && tab == Tab.More) settings = false; tab = it }
+        // There is no room for the bar above the keyboard.
+        val ime = WindowInsets.ime
+        val density = LocalDensity.current
+        val typing by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
+        if (!typing) BrickNavBar(tab) { if (it == Tab.More && tab == Tab.More) settings = false; tab = it }
     }
 }
 
