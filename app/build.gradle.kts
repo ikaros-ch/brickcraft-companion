@@ -22,6 +22,8 @@ android {
         targetSdk = 35
         versionCode = 8
         versionName = "0.5.0"
+        // Phones only: the library for the image model is big, and comes once for every kind of processor.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         buildConfigField("String", "REBRICKABLE_KEY", "\"${local.getProperty("REBRICKABLE_KEY", "")}\"")
     }
 
@@ -31,6 +33,8 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true; buildConfig = true }
+    androidResources { noCompress += "onnx" }
+    packaging { jniLibs { useLegacyPackaging = true } } // a smaller download
     testOptions { unitTests.isIncludeAndroidResources = true; unitTests.isReturnDefaultValues = true }
 }
 
@@ -50,6 +54,9 @@ dependencies {
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")
     implementation("io.coil-kt:coil-compose:2.7.0")
+    // Runs the small image model that recognises bundle parts. The PC version is for the tests.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
+    testImplementation("com.microsoft.onnxruntime:onnxruntime:1.32.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
@@ -65,4 +72,8 @@ dependencies {
 
 // One JVM per test class. Robolectric + Compose leave state behind between classes: after a Collection screen
 // test, a palette list in the next class stopped laying out rows that arrived later. The suite takes about a minute.
-tasks.withType<Test>().configureEach { forkEvery = 1 }
+tasks.withType<Test>().configureEach {
+    forkEvery = 1
+    // The tests that make training pictures and the app's ready-made data run only when these are set (training/README.md).
+    listOf("BRICK", "DRAW_TO", "LEARN_TO", "PHOTOS").forEach { inputs.property(it, System.getenv(it) ?: "") }
+}
