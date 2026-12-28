@@ -48,6 +48,12 @@ class SenderTest {
         add("New", "3001"); val single = read(sender().palette(palette("New"))) { it.info.id }; assertTrue(id < single)
     }
 
+    @Test fun a_bundle_part_without_a_colour_is_sent_with_its_bundles() = runBlocking {
+        val s = Sender(app, app.repo, { listOf("lamp" to "Lamps") }, { if (it == "lamp") "Light Bluish Gray" else "" }) { time += 1000; time }
+        val f = s.collection("I", listOf(PartLine("lamp", "Lamp", "", 1, null), PartLine("3001", "Brick", "Red", 1, null)))
+        assertEquals(mapOf("lamp" to 71, "3001" to 4), read(f) { b -> b.palettes.single().parts.associate { it.part to it.color } })
+    }
+
     @Test fun the_collection_goes_with_its_counts() = runBlocking {
         val f = sender().collection("Ikaros", listOf(PartLine("3001", "Brick", "Red", 3, null, "1-1"), PartLine("3001", "Brick", "Red", 2, null, "")))
         assertEquals("Ikaros's collection.brick", File(f.path).name)

@@ -189,6 +189,25 @@ class ScanScreenTest {
         assertEquals("lamp", runBlocking { repo.collection().first() }.single().partNum); assertEquals(lamp, right)
     }
 
+    /** The circle's small picture: a red square on a dark table. */
+    private val piece = IntArray(THUMB * THUMB) { if (it % THUMB in 5..10 && it / THUMB in 5..10) 0xC91A09 else 0x101010 }
+
+    @Test fun the_live_circle_names_a_part_that_holds_still_and_opens_it() {
+        val vm = ScanViewModel(BrickognizeClient(server.url("/").toString().trimEnd('/')))
+        fun frame() = vm.onFrame(byteArrayOf(1), piece, "Red", IntArray(1))
+        frame(); assertEquals(null, vm.live.value!!.name); assertEquals("Red", vm.live.value!!.color); assertEquals(0, server.requestCount)
+        frame(); settle { vm.live.value?.name != null }
+        frame(); assertEquals(1, server.requestCount) // the same view is not sent again
+        vm.openLive()
+        assertTrue(vm.state.value is ScanState.Results); assertEquals("Red", vm.color.value); assertEquals(null, vm.live.value)
+    }
+
+    @Test fun an_empty_circle_sends_nothing() {
+        val vm = ScanViewModel(BrickognizeClient(server.url("/").toString().trimEnd('/')))
+        repeat(3) { vm.onFrame(byteArrayOf(1), IntArray(THUMB * THUMB), "Black", IntArray(1)) }
+        assertEquals(null, vm.live.value); assertEquals(0, server.requestCount)
+    }
+
     @Test fun bundle_parts_come_first_without_a_sure_lego_match() {
         server.dispatcher = object : Dispatcher() { override fun dispatch(request: RecordedRequest) = MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.DISCONNECT_AT_START) }
         val vm = ScanViewModel(BrickognizeClient(server.url("/").toString().trimEnd('/')), { listOf(lamp) })

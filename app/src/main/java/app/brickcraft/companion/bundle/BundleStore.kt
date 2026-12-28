@@ -1,5 +1,6 @@
 package app.brickcraft.companion.bundle
 
+import app.brickcraft.companion.data.ldrawColors
 import app.brickcraft.companion.recog.partKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -81,6 +82,11 @@ class BundleStore(private val dir: File) {
 
     suspend fun remove(id: String) = withContext(Dispatchers.IO) { lock.withLock { File(dir, id).deleteRecursively(); _bundles.value = read() } }
 }
+
+/** The colour that the bundles' palettes give [partId], by the app's name for it; "" when none does. */
+fun bundleColor(bundles: List<InstalledBundle>, partId: String): String =
+    bundles.asSequence().flatMap { it.palettes }.flatMap { it.parts }
+        .filter { it.part.equals(partId, ignoreCase = true) }.firstNotNullOfOrNull { e -> e.color?.let { ldrawColors[it] } }?.name.orEmpty()
 
 /** The bundles' parts that match what was typed: number or name, all words, best first. */
 fun searchParts(bundles: List<InstalledBundle>, query: String): List<Pair<InstalledBundle, InstalledPart>> {

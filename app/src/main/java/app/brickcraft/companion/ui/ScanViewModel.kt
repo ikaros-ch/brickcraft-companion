@@ -26,6 +26,9 @@ sealed interface ScanState {
     data object NoConnection : ScanState
 }
 
+/** From this score on a LEGO match is most likely right. */
+internal const val LEGO_SURE = 0.7
+
 class ScanViewModel(
     private val client: BrickognizeClient,
     private val findInBundles: suspend (ByteArray) -> List<BundleMatch> = { emptyList() },
@@ -43,7 +46,53 @@ class ScanViewModel(
         private set
     private var job: Job? = null
 
-    fun setKind(kind: ScanKind) { _kind.value = kind }
+    private val _live = MutableStateFlow<LiveGuess?>(null)
+    /** The live circle's guess; null while there is nothing in it. */
+    val live: StateFlow<LiveGuess?> = _live.asStateFlow()
+    private val gate = SteadyGate()
+    private var looking: Job? = null
+
+    /** One frame of the circle: [thumb] is [THUMB] x [THUMB] pixels of it, [color] what it looks like. Looks the part up when the view holds still. */
+    fun onFrame(jpeg: ByteArray, thumb: IntArray, color: String, sample: IntArray) {
+        if (!somethingThere(thumb)) { stopLive(); return }
+        if (gate.changed(thumb)) { looking?.cancel(); _live.value = null }
+        val shown = _live.value
+        val color = if (_kind.value == ScanKind.PART) color else ""
+        if (!gate.offer(thumb) || looking?.isActive == true) {
+            _live.value = shown?.let { if (it.name == null) it.copy(color = color) else it } ?: LiveGuess(color = color)
+            return
+        }
+        gate.done(thumb)
+        val kind = _kind.value
+        _live.value = LiveGuess(color = color, looking = true)
+        looking = viewModelScope.launch {
+            val mine = async { if (kind == ScanKind.PART) findInBundles(jpeg) else emptyList() }
+            val lego = try { client.identify(jpeg, kind) } catch (e: NoConnectionException) { null }
+            val bundle = mine.await()
+            ensureActive()
+            val top = lego?.firstOrNull()
+            val sure = top != null && top.score >= LEGO_SURE
+            val own = if (sure) null else bundle.firstOrNull()
+            _live.value = LiveGuess(
+                name = own?.part?.name ?: top?.name, color = own?.color?.ifEmpty { null } ?: color,
+                lego = lego.orEmpty(), bundle = bundle, offline = lego == null, jpeg = jpeg, sample = sample,
+            )
+        }
+    }
+
+    /** The circle is empty or gone. */
+    fun stopLive() { looking?.cancel(); gate.reset(); _live.value = null }
+
+    /** The user tapped the live guess: its matches open like those of a photo. */
+    fun openLive() {
+        val g = _live.value ?: return
+        if (g.name == null) return
+        photo = g.jpeg; _color.value = g.color; sample = g.sample
+        _state.value = ScanState.Results(g.lego, _kind.value, g.bundle, g.offline)
+        stopLive()
+    }
+
+    fun setKind(kind: ScanKind) { if (kind != _kind.value) stopLive(); _kind.value = kind }
 
     /** The colour the cropped photo looks like; pre-fills the colour when adding. */
     private val _color = MutableStateFlow("")

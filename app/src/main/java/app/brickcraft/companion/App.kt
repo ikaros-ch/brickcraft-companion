@@ -1,5 +1,6 @@
 package app.brickcraft.companion
 
+import app.brickcraft.companion.bundle.bundleColor
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import app.brickcraft.companion.bundle.BundleDownloads
@@ -41,7 +42,7 @@ class App : Application() {
     val repo by lazy {
         CollectionRepository(Room.databaseBuilder(this, AppDatabase::class.java, "collection.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().dao())
     }
-    val sender by lazy { app.brickcraft.companion.export.Sender(this, repo, { recogniser.store.bundles.value.orEmpty().flatMap { b -> b.parts.map { it.id to b.name } } }) }
+    val sender by lazy { app.brickcraft.companion.export.Sender(this, repo, { recogniser.store.bundles.value.orEmpty().flatMap { b -> b.parts.map { it.id to b.name } } }, colorOf = { bundleColor(recogniser.store.bundles.value.orEmpty(), it) }) }
     val brickognize by lazy { BrickognizeClient() }
     val rebrickable by lazy { RebrickableClient({ effectiveKey }) }
 
@@ -111,6 +112,11 @@ class App : Application() {
     var collectionSort: PartSort
         get() = PartSort.entries.firstOrNull { it.name == prefs.getString("collection_sort", null) } ?: PartSort.Number
         set(v) = prefs.edit().putString("collection_sort", v.name).apply()
+
+    /** The live circle on the Scan screen. Off until asked for: it sends pictures to the online service on its own. */
+    var liveScan: Boolean
+        get() = prefs.getBoolean("live_scan", false)
+        set(v) = prefs.edit().putBoolean("live_scan", v).apply()
 
     /** True once the user answered the first-launch question (download, key, or skip). */
     var setupDone: Boolean

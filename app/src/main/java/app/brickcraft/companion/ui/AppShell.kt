@@ -84,7 +84,7 @@ fun AppShell(app: App) {
                 Column(Modifier.fillMaxSize()) {
                     if (t != Tab.Scan) Logo()
                     when (t) {
-                        Tab.Scan -> ScanScreen(scan, app.repo, app.lookup, onSearchByNumber = { tab = Tab.Search })
+                        Tab.Scan -> ScanScreen(scan, app.repo, app.lookup, onSearchByNumber = { tab = Tab.Search }, liveAtStart = app.liveScan, onLive = { app.liveScan = it })
                         Tab.Search -> SearchScreen(search, app.repo, onOpenSettings = ::openSettings, bundles = bundles.orEmpty(), picture = app.recogniser::picture)
                         Tab.Collection -> CollectionScreen(app)
                         Tab.Palettes -> PalettesScreen(app)

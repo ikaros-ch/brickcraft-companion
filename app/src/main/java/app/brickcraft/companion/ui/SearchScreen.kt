@@ -1,5 +1,6 @@
 package app.brickcraft.companion.ui
 
+import app.brickcraft.companion.bundle.bundleColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.clickable
 import app.brickcraft.companion.bundle.searchParts
@@ -110,7 +111,7 @@ fun SearchScreen(
         }
     }
     addingBundle?.let { p ->
-        AddDialog(palettes, p.name, fixedColor = "", onDismiss = { addingBundle = null }) { dests, color, qty ->
+        AddDialog(palettes, p.name, initialColor = bundleColor(bundles, p.id), onDismiss = { addingBundle = null }) { dests, color, qty ->
             addingBundle = null
             scope.launch { repo.add(dests, PartLine(p.id, p.name, color, qty, picture(p))); toast(context, "Added ${p.name}") }
         }

@@ -1,5 +1,7 @@
 package app.brickcraft.companion.recog
 
+import app.brickcraft.companion.bundle.bundleColor
+
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import app.brickcraft.companion.bundle.BundleStore
@@ -23,7 +25,10 @@ import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
 /** A bundle part that looks like the photo. [memory] is what [BundleRecogniser.confirm] keeps when the user says it is right. */
-class BundleMatch(val bundle: InstalledBundle, val part: InstalledPart, val imageUrl: String?, val memory: FloatArray)
+class BundleMatch(val bundle: InstalledBundle, val part: InstalledPart, val imageUrl: String?, val memory: FloatArray) {
+    /** The colour the bundle's palettes give the part; "" when they give none. */
+    val color: String get() = bundleColor(listOf(bundle), part.id)
+}
 
 /** How far learning a bundle is. */
 data class Learning(val bundle: String, val done: Int, val total: Int)

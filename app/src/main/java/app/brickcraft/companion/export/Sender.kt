@@ -26,7 +26,9 @@ data class SendFile(val path: String, val palettes: List<String>, val needs: Lis
 class Sender(
     private val context: Context, private val repo: CollectionRepository,
     /** Every part of the installed bundles, with its bundle's name. */
-    private val bundleParts: () -> List<Pair<String, String>>, private val now: () -> Long = System::currentTimeMillis,
+    private val bundleParts: () -> List<Pair<String, String>>,
+    /** The colour a bundle gives a part, for lines that have none. */
+    private val colorOf: (String) -> String = { "" }, private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val prefs = context.getSharedPreferences("send", Context.MODE_PRIVATE)
     private val ldraw by lazy { LdrawNames.load(context) }
@@ -54,11 +56,14 @@ class Sender(
         val fromBundles = bundleParts(); val asIs = fromBundles.mapTo(HashSet()) { it.first.lowercase() }
         repo.customParts().first().mapTo(asIs) { it.file.lowercase().removeSuffix(".dat") }
         val file = File(own, safeFileName(name) + ".brick")
-        file.outputStream().buffered().use { writeBrick(it, "companion-$phone-$what", name, version, palettes, ldraw, asIs) }
+        file.outputStream().buffered().use { writeBrick(it, "companion-$phone-$what", name, version, palettes.map(::coloured), ldraw, asIs) }
         val full = palettes.filter { it.parts.isNotEmpty() }
         val parts = full.flatMapTo(HashSet()) { p -> p.parts.map { it.partNum.lowercase() } }
         SendFile(file.absolutePath, full.map { it.name }, fromBundles.filter { it.first.lowercase() in parts }.map { it.second }.distinct(), together)
     }
+
+    private fun coloured(p: PaletteToSend) =
+        PaletteToSend(p.name, p.parts.map { if (it.colorName.isBlank()) it.copy(colorName = colorOf(it.partNum)) else it }, p.counts)
 
     private fun hash(s: String) = MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).take(4).joinToString("") { "%02x".format(it) }
 }

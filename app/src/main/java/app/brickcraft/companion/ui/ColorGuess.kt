@@ -46,3 +46,11 @@ fun colorSample(bmp: Bitmap): IntArray {
 }
 
 fun guessColor(bmp: Bitmap): String = guessColor(colorSample(bmp))
+
+/** The colour of what lies in the middle of [bmp], leaving out pixels that look like the table around it. */
+fun liveColor(bmp: Bitmap): String {
+    val side = 48
+    val px = IntArray(side * side).also { Bitmap.createScaledBitmap(bmp, side, side, true).getPixels(it, 0, side, 0, 0, side, side) }
+    val own = foreground(px, side)
+    return guessColor(if (own.size >= 20) own else colorSample(bmp))
+}
